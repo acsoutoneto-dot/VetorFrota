@@ -1,0 +1,1010 @@
+import React, { useState, useMemo } from 'react'
+import { useParams, useNavigate, Link } from 'react-router-dom'
+import {
+  FileText,
+  Truck,
+  Fuel,
+  Droplet,
+  Receipt,
+  Calendar,
+  Wallet,
+  Disc,
+  ClipboardCheck,
+  MessageSquare,
+  Calculator,
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  Printer,
+  FileCheck,
+  FolderArchive,
+  AlertTriangle,
+  RotateCcw,
+  FileSpreadsheet,
+} from 'lucide-react'
+import { useApp } from '@/context/AppContext'
+import {
+  calcularAcertoPeriodo,
+  calcularAnaliticoPeriodo,
+  calcularTemposViagem,
+  formatarMoeda,
+  formatarNumeroBR,
+  formatarKm,
+} from '@/lib/calculos'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
+import { Input } from '@/components/ui/input'
+import { toast } from 'sonner'
+
+export default function PeriodoDetalhe() {
+  const { id } = useParams<{ id: string }>()
+  const navigate = useNavigate()
+
+  const {
+    periodos,
+    viagens,
+    diesel,
+    arla,
+    despesas,
+    adiantamentos,
+    diariasDias,
+    movimentacoesPneu,
+    checklists,
+    veiculos,
+    fecharPeriodo,
+    reabrirPeriodo,
+    usuarioAtual,
+  } = useApp()
+
+  const periodo = periodos.find((p) => p.id === id)
+
+  // Estados do Modal de Fechamento de Período
+  const [modalFecharAberto, setModalFecharAberto] = useState(false)
+  const [kmChegada, setKmChegada] = useState(periodo?.km_chegada?.toString() || '104200')
+  const [tanqueCheioChegada, setTanqueCheioChegada] = useState(true)
+  const [ressalvas, setRessalvas] = useState('')
+
+  if (!periodo) {
+    return (
+      <div className="p-8 text-center space-y-4">
+        <h2 className="text-xl font-bold">Período de viagens não encontrado.</h2>
+        <Button onClick={() => navigate('/periodos')}>Voltar para lista</Button>
+      </div>
+    )
+  }
+
+  const cavalo = veiculos.find((v) => v.placa === periodo.cavalo_placa)
+  const viagensPeriodo = viagens.filter((v) => v.periodo_id === periodo.id)
+  const dieselPeriodo = diesel.filter((d) => d.periodo_id === periodo.id)
+  const arlaPeriodo = arla.filter((a) => a.periodo_id === periodo.id)
+  const despesasPeriodo = despesas.filter((dp) => dp.periodo_id === periodo.id)
+  const adiantamentosPeriodo = adiantamentos.filter((ad) => ad.periodo_id === periodo.id)
+  const diariasPeriodo = diariasDias[periodo.id] || []
+  const pneusPeriodo = movimentacoesPneu.filter((m) => m.periodo_id === periodo.id)
+  const checklistsPeriodo = checklists.filter((c) => c.periodo_id === periodo.id)
+
+  const acerto = calcularAcertoPeriodo({
+    periodo,
+    adiantamentos: adiantamentosPeriodo,
+    diarias: diariasPeriodo,
+    despesas: despesasPeriodo,
+    diesel: dieselPeriodo,
+    arla: arlaPeriodo,
+  })
+
+  const analitico = calcularAnaliticoPeriodo({
+    periodo,
+    diesel: dieselPeriodo,
+    veiculoCavalo: cavalo,
+  })
+
+  const handleFecharPeriodo = (e: React.FormEvent) => {
+    e.preventDefault()
+    fecharPeriodo(periodo.id, {
+      km_chegada: Number(kmChegada),
+      tanque_cheio_chegada: tanqueCheioChegada,
+      ressalvas: ressalvas.trim() || undefined,
+    })
+    toast.success('Período enviado para conferência / fechamento!')
+    setModalFecharAberto(false)
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Barra Superior de Ações do Período */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
+        <div className="flex items-center gap-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => navigate('/periodos')}
+            className="text-slate-600 hover:text-slate-950"
+            aria-label="Voltar para a lista de períodos"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </Button>
+
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-xl font-black text-slate-900">
+                Prestação Nº {periodo.prestacao_numero}
+              </span>
+              <Badge
+                variant={
+                  periodo.status === 'aberto'
+                    ? 'default'
+                    : periodo.status === 'em_conferencia'
+                      ? 'secondary'
+                      : 'outline'
+                }
+                className={
+                  periodo.status === 'aberto'
+                    ? 'bg-emerald-600'
+                    : periodo.status === 'em_conferencia'
+                      ? 'bg-amber-500 text-slate-950 font-bold'
+                      : 'border-slate-400'
+                }
+              >
+                {periodo.status === 'aberto'
+                  ? 'Aberto'
+                  : periodo.status === 'em_conferencia'
+                    ? 'Em Conferência'
+                    : 'Fechado'}
+              </Badge>
+              {periodo.fechado_com_ressalvas && (
+                <Badge variant="destructive" className="text-[10px]">
+                  Com Ressalvas
+                </Badge>
+              )}
+            </div>
+            <div className="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
+              <span>
+                Motorista: <strong className="text-slate-800">{periodo.motorista_nome}</strong>
+              </span>
+              <span>•</span>
+              <span className="font-mono font-bold text-slate-700">
+                Cavalo: {periodo.cavalo_placa}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className="text-xs border-slate-300 font-semibold"
+          >
+            <Link to={`/relatorio-prestacao?id=${periodo.id}`}>
+              <Printer className="w-3.5 h-3.5 mr-1.5" />
+              Ver Relatório Oficial / Imprimir PDF
+            </Link>
+          </Button>
+
+          {periodo.status === 'aberto' && (
+            <Dialog open={modalFecharAberto} onOpenChange={setModalFecharAberto}>
+              <DialogTrigger asChild>
+                <Button
+                  size="sm"
+                  className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
+                  Fechar Período (Retorno Garagem)
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-md">
+                <DialogHeader>
+                  <DialogTitle className="text-base font-bold">
+                    Fechamento do Período de Viagens
+                  </DialogTitle>
+                  <DialogDescription className="text-xs">
+                    Informe os dados de chegada para calcular a média analítica e enviar para
+                    conferência final.
+                  </DialogDescription>
+                </DialogHeader>
+
+                <form onSubmit={handleFecharPeriodo} className="space-y-3 pt-2">
+                  <div className="space-y-1">
+                    <Label htmlFor="km-cheg" className="text-xs font-semibold">
+                      KM de Chegada (Odômetro)
+                    </Label>
+                    <Input
+                      id="km-cheg"
+                      type="number"
+                      value={kmChegada}
+                      onChange={(e) => setKmChegada(e.target.value)}
+                      required
+                      className="h-9 text-xs font-mono"
+                    />
+                    <div className="text-[11px] text-slate-500">
+                      KM Saída gravado: {formatarKm(periodo.km_saida)}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <input
+                      id="tanque-cheg"
+                      type="checkbox"
+                      checked={tanqueCheioChegada}
+                      onChange={(e) => setTanqueCheioChegada(e.target.checked)}
+                      className="rounded border-slate-300 text-amber-500 focus:ring-amber-400"
+                    />
+                    <Label htmlFor="tanque-cheg" className="text-xs cursor-pointer">
+                      Tanque voltou 100% cheio (habilita rótulo "Média geral exata")
+                    </Label>
+                  </div>
+
+                  <div className="space-y-1 pt-1">
+                    <Label htmlFor="ressalva-fech" className="text-xs font-semibold">
+                      Ressalvas ou Pendências (Opcional)
+                    </Label>
+                    <Input
+                      id="ressalva-fech"
+                      placeholder="Ex: Falta nota de estacionamento em Betim..."
+                      value={ressalvas}
+                      onChange={(e) => setRessalvas(e.target.value)}
+                      className="h-9 text-xs"
+                    />
+                  </div>
+
+                  <DialogFooter className="pt-2">
+                    <Button
+                      type="submit"
+                      className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs"
+                    >
+                      Confirmar Fechamento
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            </Dialog>
+          )}
+        </div>
+      </div>
+
+      {/* Cartão de Resumo Financeiro e Analítico */}
+      <div className="grid lg:grid-cols-12 gap-4">
+        {/* Bloco 7.1: Acerto Financeiro */}
+        <Card className="lg:col-span-7 border-slate-200 shadow-sm">
+          <CardHeader className="p-4 pb-2">
+            <CardTitle className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center justify-between">
+              <span>Acerto Financeiro (Seção 7.1)</span>
+              <span className="font-mono text-[11px] text-slate-400">
+                Crédito: {formatarMoeda(acerto.credito_viagem)} − Abater:{' '}
+                {formatarMoeda(acerto.total_a_abater)}
+              </span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 pt-1 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-slate-50 border">
+              <div>
+                <div className="text-[11px] text-slate-500 uppercase font-semibold">
+                  Resultado do Acerto
+                </div>
+                <div
+                  className={`text-2xl font-black font-mono ${
+                    acerto.tipo_resultado === 'sobra_motorista'
+                      ? 'text-emerald-600'
+                      : acerto.tipo_resultado === 'empresa_paga'
+                        ? 'text-rose-600'
+                        : 'text-slate-600'
+                  }`}
+                >
+                  {formatarMoeda(acerto.resultado)}
+                </div>
+              </div>
+              <div className="text-right">
+                <Badge
+                  className={`text-xs px-2.5 py-1 ${
+                    acerto.tipo_resultado === 'sobra_motorista'
+                      ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                      : acerto.tipo_resultado === 'empresa_paga'
+                        ? 'bg-rose-100 text-rose-800 border-rose-300 font-bold'
+                        : 'bg-slate-100 text-slate-800 border-slate-300'
+                  }`}
+                >
+                  {acerto.resultado_texto}
+                </Badge>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+              <div className="p-2 bg-slate-50/60 rounded border">
+                <span className="text-slate-400 text-[10px] block">Saldo Anterior</span>
+                <span className="font-mono font-bold text-slate-800">
+                  {formatarMoeda(acerto.saldo_anterior)}
+                </span>
+              </div>
+              <div className="p-2 bg-slate-50/60 rounded border">
+                <span className="text-slate-400 text-[10px] block">Adiantamentos</span>
+                <span className="font-mono font-bold text-slate-800">
+                  {formatarMoeda(acerto.soma_adiantamentos)}
+                </span>
+              </div>
+              <div className="p-2 bg-slate-50/60 rounded border">
+                <span className="text-slate-400 text-[10px] block">Total Diárias</span>
+                <span className="font-mono font-bold text-slate-800">
+                  {formatarMoeda(acerto.total_diarias)}
+                </span>
+              </div>
+              <div className="p-2 bg-slate-50/60 rounded border">
+                <span className="text-slate-400 text-[10px] block">Total Despesas</span>
+                <span className="font-mono font-bold text-slate-800">
+                  {formatarMoeda(acerto.total_despesas)}
+                </span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Bloco 7.2: Dados Analíticos */}
+        <Card className="lg:col-span-5 border-slate-200 shadow-sm">
+          <CardHeader className="p-4 pb-2">
+            <CardTitle className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Dados Analíticos da Viagem (Seção 7.2)
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 pt-1 space-y-3">
+            <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border">
+              <div>
+                <div className="text-[11px] text-slate-500 uppercase font-semibold">
+                  {analitico.rotulo_media}
+                </div>
+                <div className="text-2xl font-black font-mono text-slate-900">
+                  {analitico.media_kml.toFixed(2)}{' '}
+                  <span className="text-sm font-normal text-slate-500">km/L</span>
+                </div>
+              </div>
+              <div className="text-right">
+                <span className="text-xs font-semibold text-slate-700 block">
+                  Ref: {cavalo?.media_referencia_kml?.toFixed(2) || '2.45'} km/L
+                </span>
+                {analitico.variacao_referencia_percentual !== undefined && (
+                  <span
+                    className={`text-[11px] font-bold ${
+                      analitico.dentro_da_referencia ? 'text-emerald-600' : 'text-rose-600'
+                    }`}
+                  >
+                    {analitico.variacao_referencia_percentual > 0 ? '+' : ''}
+                    {analitico.variacao_referencia_percentual}% da meta
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="p-2 bg-slate-50/60 rounded border">
+                <span className="text-slate-400 text-[10px] block">Distância Percorrida</span>
+                <span className="font-mono font-bold text-slate-800">
+                  {formatarKm(analitico.distancia_percorrida)}
+                </span>
+              </div>
+              <div className="p-2 bg-slate-50/60 rounded border">
+                <span className="text-slate-400 text-[10px] block">Diesel S10 Total</span>
+                <span className="font-mono font-bold text-slate-800">
+                  {formatarNumeroBR(analitico.total_diesel_litros, 2)} L
+                </span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* 10 Abas Detalhadas com Todos os Lançamentos e Provas */}
+      <Tabs defaultValue="viagens" className="space-y-4">
+        <TabsList className="bg-slate-200/80 p-1 flex flex-wrap h-auto gap-1">
+          <TabsTrigger value="viagens" className="text-xs font-semibold">
+            <Truck className="w-3.5 h-3.5 mr-1" />
+            Viagens ({viagensPeriodo.length})
+          </TabsTrigger>
+          <TabsTrigger value="diesel" className="text-xs font-semibold">
+            <Fuel className="w-3.5 h-3.5 mr-1" />
+            Diesel ({dieselPeriodo.length})
+          </TabsTrigger>
+          <TabsTrigger value="arla" className="text-xs font-semibold">
+            <Droplet className="w-3.5 h-3.5 mr-1" />
+            ARLA 32 ({arlaPeriodo.length})
+          </TabsTrigger>
+          <TabsTrigger value="despesas" className="text-xs font-semibold">
+            <Receipt className="w-3.5 h-3.5 mr-1" />
+            Despesas ({despesasPeriodo.length})
+          </TabsTrigger>
+          <TabsTrigger value="diarias" className="text-xs font-semibold">
+            <Calendar className="w-3.5 h-3.5 mr-1" />
+            Diárias ({diariasPeriodo.length})
+          </TabsTrigger>
+          <TabsTrigger value="adiantamentos" className="text-xs font-semibold">
+            <Wallet className="w-3.5 h-3.5 mr-1" />
+            Adiantamentos ({adiantamentosPeriodo.length})
+          </TabsTrigger>
+          <TabsTrigger value="pneus" className="text-xs font-semibold">
+            <Disc className="w-3.5 h-3.5 mr-1" />
+            Pneus ({pneusPeriodo.length})
+          </TabsTrigger>
+          <TabsTrigger value="checklist" className="text-xs font-semibold">
+            <ClipboardCheck className="w-3.5 h-3.5 mr-1" />
+            Checklist ({checklistsPeriodo.length})
+          </TabsTrigger>
+          <TabsTrigger value="observacoes" className="text-xs font-semibold">
+            <FileText className="w-3.5 h-3.5 mr-1" />
+            Observações
+          </TabsTrigger>
+          <TabsTrigger value="documentos" className="text-xs font-semibold">
+            <FolderArchive className="w-3.5 h-3.5 mr-1" />
+            Documentos & Drive
+          </TabsTrigger>
+        </TabsList>
+
+        {/* 1. VIAGENS COM HORÁRIOS DE CARGA E DESCARGA */}
+        <TabsContent value="viagens" className="space-y-3">
+          {viagensPeriodo.map((v) => {
+            const tempos = calcularTemposViagem(v, cavalo)
+            return (
+              <Card key={v.id} className="border-slate-200">
+                <CardHeader className="p-4 pb-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-mono text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded">
+                        NF-e {v.numero_nf}
+                      </span>
+                      <CardTitle className="text-sm font-bold text-slate-900 mt-1">
+                        {v.produto} — {formatarNumeroBR(v.quantidade, 0)} {v.unidade}
+                      </CardTitle>
+                      <CardDescription className="text-xs text-slate-500">
+                        {v.empresa_remetente} → {v.empresa_destinataria}
+                      </CardDescription>
+                    </div>
+
+                    <div className="text-right">
+                      <div className="text-xs text-slate-400">Valor da Nota do Produto:</div>
+                      <div className="font-mono font-bold text-sm text-slate-900">
+                        {formatarMoeda(v.valor_total_produto)}
+                      </div>
+                      <div className="text-[10px] text-slate-400 italic">
+                        (Valor da carga — NUNCA entra no acerto)
+                      </div>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-4 pt-2 space-y-3 text-xs">
+                  {/* Horários de carga e descarga */}
+                  <div className="grid sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                    {/* Carga */}
+                    <div
+                      className={`p-2.5 rounded-lg border ${
+                        tempos.carga_acima_do_limite
+                          ? 'bg-rose-50 border-rose-300 text-rose-900'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                      }`}
+                    >
+                      <div className="font-bold flex items-center justify-between">
+                        <span>Carregamento na Base</span>
+                        <Badge
+                          variant={tempos.carga_acima_do_limite ? 'destructive' : 'outline'}
+                          className="text-[10px]"
+                        >
+                          {tempos.carga_acima_do_limite ? 'Excedeu Limite' : 'No Prazo'}
+                        </Badge>
+                      </div>
+                      <div className="mt-1 space-y-0.5 text-[11px]">
+                        <div>
+                          Chegada:{' '}
+                          {v.chegada_base_carregar
+                            ? new Date(v.chegada_base_carregar).toLocaleString('pt-BR')
+                            : '—'}
+                        </div>
+                        <div>
+                          Saída:{' '}
+                          {v.saida_base_carregado
+                            ? new Date(v.saida_base_carregado).toLocaleString('pt-BR')
+                            : 'Em andamento...'}
+                        </div>
+                        <div className="font-mono font-bold pt-1">
+                          Tempo total: {tempos.tempo_carga_texto || '—'} (Limite:{' '}
+                          {cavalo?.limite_tempo_carga_horas}h)
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Descarga */}
+                    <div
+                      className={`p-2.5 rounded-lg border ${
+                        tempos.descarga_acima_do_limite
+                          ? 'bg-rose-50 border-rose-300 text-rose-900'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                      }`}
+                    >
+                      <div className="font-bold flex items-center justify-between">
+                        <span>Descarregamento no Destino</span>
+                        <Badge
+                          variant={tempos.descarga_acima_do_limite ? 'destructive' : 'outline'}
+                          className="text-[10px]"
+                        >
+                          {tempos.descarga_acima_do_limite ? 'Excedeu Limite' : 'No Prazo'}
+                        </Badge>
+                      </div>
+                      <div className="mt-1 space-y-0.5 text-[11px]">
+                        <div>
+                          Chegada:{' '}
+                          {v.chegada_destino_descarregar
+                            ? new Date(v.chegada_destino_descarregar).toLocaleString('pt-BR')
+                            : '—'}
+                        </div>
+                        <div>
+                          Término:{' '}
+                          {v.termino_descarregamento
+                            ? new Date(v.termino_descarregamento).toLocaleString('pt-BR')
+                            : 'Em andamento...'}
+                        </div>
+                        <div className="font-mono font-bold pt-1">
+                          Tempo total: {tempos.tempo_descarga_texto || '—'} (Limite:{' '}
+                          {cavalo?.limite_tempo_descarga_horas}h)
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )
+          })}
+        </TabsContent>
+
+        {/* 2. DIESEL */}
+        <TabsContent value="diesel" className="space-y-3">
+          <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 text-slate-600 border-b">
+                <tr>
+                  <th className="py-2.5 px-3">Data</th>
+                  <th className="py-2.5 px-3">Posto / Cidade</th>
+                  <th className="py-2.5 px-3">KM</th>
+                  <th className="py-2.5 px-3">Litros</th>
+                  <th className="py-2.5 px-3">Preço/L</th>
+                  <th className="py-2.5 px-3">Total</th>
+                  <th className="py-2.5 px-3">Pago Por</th>
+                  <th className="py-2.5 px-3">Situação</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-mono">
+                {dieselPeriodo.map((d) => (
+                  <tr key={d.id} className="hover:bg-slate-50/50">
+                    <td className="py-2.5 px-3 text-slate-700">{d.data}</td>
+                    <td className="py-2.5 px-3 font-sans font-medium text-slate-900">
+                      {d.posto_nome}
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-700">{formatarKm(d.km)}</td>
+                    <td className="py-2.5 px-3 font-bold text-slate-900">
+                      {formatarNumeroBR(d.litros, 2)} L
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-600">{formatarMoeda(d.preco_litro)}</td>
+                    <td className="py-2.5 px-3 font-bold text-slate-900">
+                      {formatarMoeda(d.valor_total)}
+                    </td>
+                    <td className="py-2.5 px-3 font-sans">
+                      {d.pago_por === 'empresa' ? (
+                        <span className="text-slate-600">Empresa</span>
+                      ) : (
+                        <Badge variant="destructive" className="text-[10px]">
+                          Motorista (Acerto)
+                        </Badge>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 font-sans">
+                      <Badge
+                        variant={d.situacao === 'conferido' ? 'outline' : 'secondary'}
+                        className={
+                          d.situacao === 'conferido'
+                            ? 'text-emerald-700 border-emerald-300'
+                            : 'bg-amber-100 text-amber-800'
+                        }
+                      >
+                        {d.situacao === 'conferido' ? 'Conferido' : 'A Conferir'}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </TabsContent>
+
+        {/* 3. ARLA 32 */}
+        <TabsContent value="arla" className="space-y-3">
+          <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 text-slate-600 border-b">
+                <tr>
+                  <th className="py-2.5 px-3">Data</th>
+                  <th className="py-2.5 px-3">Posto</th>
+                  <th className="py-2.5 px-3">KM</th>
+                  <th className="py-2.5 px-3">Litros ARLA (Não soma no diesel)</th>
+                  <th className="py-2.5 px-3">Valor Total</th>
+                  <th className="py-2.5 px-3">Pago Por</th>
+                  <th className="py-2.5 px-3">Situação</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-mono">
+                {arlaPeriodo.map((a) => (
+                  <tr key={a.id}>
+                    <td className="py-2.5 px-3 text-slate-700">{a.data}</td>
+                    <td className="py-2.5 px-3 font-sans font-medium text-slate-900">
+                      {a.posto_nome}
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-700">{formatarKm(a.km)}</td>
+                    <td className="py-2.5 px-3 font-bold text-cyan-700">
+                      {formatarNumeroBR(a.litros, 2)} L
+                    </td>
+                    <td className="py-2.5 px-3 font-bold text-slate-900">
+                      {formatarMoeda(a.valor_total)}
+                    </td>
+                    <td className="py-2.5 px-3 font-sans">{a.pago_por}</td>
+                    <td className="py-2.5 px-3 font-sans">
+                      <Badge variant="outline" className="text-emerald-700 border-emerald-300">
+                        {a.situacao}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </TabsContent>
+
+        {/* 4. DESPESAS */}
+        <TabsContent value="despesas" className="space-y-3">
+          <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 text-slate-600 border-b">
+                <tr>
+                  <th className="py-2.5 px-3">Data</th>
+                  <th className="py-2.5 px-3">Categoria</th>
+                  <th className="py-2.5 px-3">Descrição</th>
+                  <th className="py-2.5 px-3">Valor</th>
+                  <th className="py-2.5 px-3">Origem</th>
+                  <th className="py-2.5 px-3">Situação</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {despesasPeriodo.map((dp) => (
+                  <tr key={dp.id} className="hover:bg-slate-50/50">
+                    <td className="py-2.5 px-3 text-slate-700 font-mono">{dp.data}</td>
+                    <td className="py-2.5 px-3 font-semibold text-slate-800">{dp.categoria}</td>
+                    <td className="py-2.5 px-3 text-slate-600">{dp.descricao}</td>
+                    <td className="py-2.5 px-3 font-mono font-bold text-slate-900">
+                      {formatarMoeda(dp.valor)}
+                    </td>
+                    <td className="py-2.5 px-3 text-[11px] text-slate-500">
+                      {dp.origem === 'lido_ia_foto' ? 'Foto IA' : 'Digitado'}
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <Badge
+                        variant={dp.situacao === 'conferido' ? 'outline' : 'secondary'}
+                        className={
+                          dp.situacao === 'conferido'
+                            ? 'text-emerald-700 border-emerald-300'
+                            : 'bg-amber-100 text-amber-800'
+                        }
+                      >
+                        {dp.situacao === 'conferido' ? 'Conferido' : 'A Conferir'}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </TabsContent>
+
+        {/* 5. DIÁRIAS (Calendário dia a dia com valores gravados) */}
+        <TabsContent value="diarias" className="space-y-3">
+          <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 text-slate-600 border-b">
+                <tr>
+                  <th className="py-2.5 px-3">Data</th>
+                  <th className="py-2.5 px-3">Tabela Aplicada</th>
+                  <th className="py-2.5 px-3">Tipo do Dia</th>
+                  <th className="py-2.5 px-3">Valor da Diária (Gravado no dia)</th>
+                  <th className="py-2.5 px-3">Observação / Rota</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {diariasPeriodo.map((d) => (
+                  <tr key={d.data} className="hover:bg-slate-50/50">
+                    <td className="py-2.5 px-3 font-mono font-bold text-slate-800">{d.data}</td>
+                    <td className="py-2.5 px-3 text-slate-700">
+                      {d.tabela_diaria_nome || 'Padrão'}
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] text-emerald-800 border-emerald-300 bg-emerald-50"
+                      >
+                        {d.tipo}
+                      </Badge>
+                    </td>
+                    <td className="py-2.5 px-3 font-mono font-black text-slate-900">
+                      {formatarMoeda(d.valor)}
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-500">{d.observacao || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </TabsContent>
+
+        {/* 6. ADIANTAMENTOS */}
+        <TabsContent value="adiantamentos" className="space-y-3">
+          <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 text-slate-600 border-b">
+                <tr>
+                  <th className="py-2.5 px-3">Data</th>
+                  <th className="py-2.5 px-3">Tipo (PIX / Dinheiro)</th>
+                  <th className="py-2.5 px-3">Valor</th>
+                  <th className="py-2.5 px-3">Lançado Por</th>
+                  <th className="py-2.5 px-3">Situação</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {adiantamentosPeriodo.map((ad) => (
+                  <tr key={ad.id}>
+                    <td className="py-2.5 px-3 font-mono text-slate-700">{ad.data}</td>
+                    <td className="py-2.5 px-3 font-semibold text-slate-800">{ad.tipo}</td>
+                    <td className="py-2.5 px-3 font-mono font-bold text-slate-900">
+                      {formatarMoeda(ad.valor)}
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-600">{ad.criado_por}</td>
+                    <td className="py-2.5 px-3">
+                      <Badge variant="outline" className="text-emerald-700 border-emerald-300">
+                        {ad.situacao}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </TabsContent>
+
+        {/* 7. PNEUS */}
+        <TabsContent value="pneus" className="space-y-3">
+          <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 text-slate-600 border-b">
+                <tr>
+                  <th className="py-2.5 px-3">Data</th>
+                  <th className="py-2.5 px-3">Número de Fogo</th>
+                  <th className="py-2.5 px-3">Motivo</th>
+                  <th className="py-2.5 px-3">Posição Anterior</th>
+                  <th className="py-2.5 px-3">Posição Atual</th>
+                  <th className="py-2.5 px-3">Cadastro Pré-existente</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {pneusPeriodo.map((p) => (
+                  <tr key={p.id}>
+                    <td className="py-2.5 px-3 font-mono text-slate-700">{p.data}</td>
+                    <td className="py-2.5 px-3 font-mono font-bold text-slate-900">
+                      {p.numero_fogo}
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-700">{p.motivo}</td>
+                    <td className="py-2.5 px-3 text-slate-600">
+                      {p.posicao_anterior} ({p.placa_anterior})
+                    </td>
+                    <td className="py-2.5 px-3 text-emerald-800 font-semibold">
+                      {p.posicao_atual} ({p.placa_atual})
+                    </td>
+                    <td className="py-2.5 px-3">
+                      {p.pneu_cadastrado ? (
+                        <Badge variant="outline" className="text-emerald-700 border-emerald-300">
+                          Cadastrado
+                        </Badge>
+                      ) : (
+                        <Badge variant="destructive">Não Cadastrado (Pendente)</Badge>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {pneusPeriodo.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="py-4 text-center text-slate-400">
+                      Nenhuma movimentação de pneu neste período.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </TabsContent>
+
+        {/* 8. CHECKLIST (SAÍDA VS ENTRADA) */}
+        <TabsContent value="checklist" className="space-y-4">
+          <div className="text-xs text-slate-500">
+            Comparação automática entre os checklists para rastreabilidade de responsabilidade entre
+            motoristas.
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-4">
+            {checklistsPeriodo.map((chk) => (
+              <Card key={chk.id} className="border-slate-200">
+                <CardHeader className="p-4 pb-2">
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-sm font-bold text-slate-900 capitalize">
+                      Checklist de {chk.tipo}
+                    </CardTitle>
+                    <Badge variant="outline" className="font-mono text-[10px]">
+                      {new Date(chk.data_hora).toLocaleDateString('pt-BR')}
+                    </Badge>
+                  </div>
+                  <CardDescription className="text-xs">
+                    Motorista: {chk.motorista_nome} · Placa: {chk.veiculo_placa}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="p-4 pt-2 space-y-2 text-xs">
+                  {chk.divergencias_detectadas && (
+                    <div className="p-2.5 rounded bg-amber-50 border border-amber-300 text-amber-900 space-y-1">
+                      <div className="font-bold flex items-center gap-1">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                        Divergência Detectada com o Período Anterior:
+                      </div>
+                      {chk.divergencias_detectadas.map((div, idx) => (
+                        <div key={idx} className="text-[11px] leading-tight">
+                          Item: <strong>{div.item_nome}</strong> (Saída: {div.status_saida} com{' '}
+                          {div.motorista_saida} → Entrada: {div.status_entrada} com{' '}
+                          {div.motorista_entrada})
+                          {div.observacao_entrada && (
+                            <div className="text-slate-600 italic">"{div.observacao_entrada}"</div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="space-y-1 pt-1">
+                    {chk.itens.map((it, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between py-1 border-b border-slate-100 last:border-0"
+                      >
+                        <span className="text-slate-700">{it.nome}</span>
+                        <Badge
+                          variant={it.status === 'conforme' ? 'outline' : 'destructive'}
+                          className="text-[10px]"
+                        >
+                          {it.status}
+                        </Badge>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </TabsContent>
+
+        {/* 9. OBSERVAÇÕES */}
+        <TabsContent value="observacoes" className="space-y-4">
+          <Card className="border-slate-200">
+            <CardHeader className="p-4 pb-2">
+              <CardTitle className="text-sm font-bold text-slate-900">
+                Observações dos Equipamentos
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-4 pt-2 space-y-3 text-xs text-slate-700">
+              <div className="p-3 bg-slate-50 rounded border">
+                <span className="font-bold text-slate-900 block">
+                  Observação do Cavalo ({periodo.cavalo_placa}):
+                </span>
+                <p className="mt-1 text-slate-600">
+                  {periodo.observacoes_cavalo || 'Nenhuma observação registrada.'}
+                </p>
+              </div>
+
+              {periodo.reboque01_placa && (
+                <div className="p-3 bg-slate-50 rounded border">
+                  <span className="font-bold text-slate-900 block">
+                    Observação do Reboque 01 ({periodo.reboque01_placa}):
+                  </span>
+                  <p className="mt-1 text-slate-600">
+                    {periodo.observacoes_reboque01 || 'Nenhuma observação registrada.'}
+                  </p>
+                </div>
+              )}
+
+              {periodo.reboque02_placa && (
+                <div className="p-3 bg-slate-50 rounded border">
+                  <span className="font-bold text-slate-900 block">
+                    Observação do Reboque 02 ({periodo.reboque02_placa}):
+                  </span>
+                  <p className="mt-1 text-slate-600">
+                    {periodo.observacoes_reboque02 || 'Nenhuma observação registrada.'}
+                  </p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* 10. DOCUMENTOS & DRIVE */}
+        <TabsContent value="documentos" className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="text-xs text-slate-500">
+              Estrutura espelhada do Google Drive & Sheets (conforme seção 10 do briefing).
+            </div>
+            <Button
+              asChild
+              size="sm"
+              className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs"
+            >
+              <Link to="/documentos">Abrir Central de Documentos</Link>
+            </Button>
+          </div>
+
+          <Card className="border-slate-200">
+            <CardHeader className="p-4 pb-2">
+              <CardTitle className="text-xs font-mono font-bold text-slate-700">
+                AGENTE DE RELATÓRIOS DE VIAGENS / RELATÓRIOS {periodo.cavalo_placa} /{' '}
+                {periodo.prestacao_numero}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-4 pt-1 space-y-2 text-xs">
+              <div className="p-2.5 rounded border bg-slate-50 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                  <span className="font-medium text-slate-800">
+                    Planilha Tabular - Prestação {periodo.prestacao_numero}.xlsx
+                  </span>
+                </div>
+                <Badge
+                  variant="outline"
+                  className="text-[10px] text-emerald-700 border-emerald-300"
+                >
+                  Sincronizado
+                </Badge>
+              </div>
+
+              <div className="p-2.5 rounded border bg-slate-50 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <FolderArchive className="w-4 h-4 text-amber-600" />
+                  <span className="font-medium text-slate-800">
+                    Comprovantes Originais (Fotos enviadas pelo motorista)
+                  </span>
+                </div>
+                <span className="text-slate-500 text-[11px]">
+                  {dieselPeriodo.length + despesasPeriodo.length} arquivos
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded border bg-slate-50 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <MessageSquare className="w-4 h-4 text-cyan-600" />
+                  <span className="font-medium text-slate-800">
+                    Log e Transcrição da Conversa WhatsApp.txt
+                  </span>
+                </div>
+                <Badge variant="outline" className="text-[10px]">
+                  Registrado
+                </Badge>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </div>
+  )
+}
