@@ -368,6 +368,21 @@ export interface CalculoAcertoResultado {
   resultado_texto: string
 }
 
+export type TipoPendenciaCadastro = 'pneu_nao_cadastrado' | 'checklist_saida_ausente'
+
+export interface PendenciaCadastro {
+  id: string
+  empresa_id: string
+  tipo: TipoPendenciaCadastro
+  descricao: string
+  periodo_id?: string
+  contexto?: string
+  resolvida: boolean
+  criada_em: string
+  resolvida_em?: string
+  resolvida_por?: string
+}
+
 export interface CalculoAnaliticoResultado {
   distancia_percorrida: number
   total_diesel_litros: number
