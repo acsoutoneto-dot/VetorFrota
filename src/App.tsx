@@ -21,6 +21,8 @@ const Cadastros = lazy(() => import('@/pages/Cadastros'))
 const WhatsAppSimulador = lazy(() => import('@/pages/WhatsAppSimulador'))
 const RelatorioPrestacao = lazy(() => import('@/pages/RelatorioPrestacao'))
 const Documentos = lazy(() => import('@/pages/Documentos'))
+const Console = lazy(() => import('@/pages/Console'))
+const Pneus = lazy(() => import('@/pages/Pneus'))
 const NotFound = lazy(() => import('@/pages/NotFound'))
 
 const App = () => (
@@ -57,10 +59,16 @@ const App = () => (
               <Route path="/motoristas" element={<Motoristas />} />
               <Route path="/motoristas/:id" element={<FichaMotorista />} />
               <Route path="/custos" element={<Custos />} />
+              <Route path="/pneus" element={<Pneus />} />
               <Route path="/viagens" element={<Periodos />} />
               <Route path="/viagens/:id" element={<PeriodoDetalhe />} />
               <Route path="/relatorios" element={<RelatorioPrestacao />} />
               <Route path="/configuracoes" element={<Documentos />} />
+            </Route>
+
+            {/* Console da equipe VetorFrota */}
+            <Route element={<Layout />}>
+              <Route path="/console" element={<Console />} />
             </Route>
 
             {/* Rotas antigas mantidas por compatibilidade (links já compartilhados) */}
