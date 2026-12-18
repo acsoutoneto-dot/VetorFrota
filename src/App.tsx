@@ -1,4 +1,3 @@
-/* Main App Component - Handles routing (using react-router-dom), query client and other providers - use this file to add all routes */
 import { Suspense, lazy } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Toaster } from '@/components/ui/toaster'
@@ -6,8 +5,14 @@ import { Toaster as Sonner } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AppProvider } from '@/context/AppContext'
 import Layout from '@/components/Layout'
+import { AuthGate } from '@/components/AuthGate'
 
-const Index = lazy(() => import('@/pages/Index'))
+const Inicio = lazy(() => import('@/pages/Inicio'))
+const Caminhoes = lazy(() => import('@/pages/Caminhoes'))
+const FichaCaminhao = lazy(() => import('@/pages/FichaCaminhao'))
+const Motoristas = lazy(() => import('@/pages/Motoristas'))
+const FichaMotorista = lazy(() => import('@/pages/FichaMotorista'))
+const Custos = lazy(() => import('@/pages/Custos'))
 const Painel = lazy(() => import('@/pages/Painel'))
 const Periodos = lazy(() => import('@/pages/Periodos'))
 const PeriodoDetalhe = lazy(() => import('@/pages/PeriodoDetalhe'))
@@ -26,23 +31,39 @@ const App = () => (
       <AppProvider>
         <Suspense
           fallback={
-            <div className="min-h-dvh flex items-center justify-center bg-[#0B1B2B] text-white">
+            <div className="min-h-dvh flex items-center justify-center bg-[#F4F4F1]">
               <div className="text-center space-y-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 font-black flex items-center justify-center mx-auto text-lg animate-pulse">
-                  TA
+                <div
+                  className="w-10 h-10 rounded-xl text-white font-black flex items-center justify-center mx-auto text-lg animate-pulse"
+                  style={{ background: '#5B6B3A' }}
+                  aria-hidden="true"
+                >
+                  V
                 </div>
-                <div className="text-sm font-semibold text-slate-300">
-                  Carregando Agente de Relatórios de Viagens...
-                </div>
+                <div className="text-sm font-semibold text-[#5E6166]">Carregando VetorFrota…</div>
               </div>
             </div>
           }
         >
           <Routes>
-            {/* Tela de Login / Seleção de Perfil */}
-            <Route path="/" element={<Index />} />
+            <Route path="/" element={<AuthGate />}>
+              <Route index element={<Inicio />} />
+              <Route path="inicio" element={<Inicio />} />
+            </Route>
 
-            {/* Rotas Autenticadas com Layout Global */}
+            <Route element={<Layout />}>
+              <Route path="/caminhoes" element={<Caminhoes />} />
+              <Route path="/caminhoes/:id" element={<FichaCaminhao />} />
+              <Route path="/motoristas" element={<Motoristas />} />
+              <Route path="/motoristas/:id" element={<FichaMotorista />} />
+              <Route path="/custos" element={<Custos />} />
+              <Route path="/viagens" element={<Periodos />} />
+              <Route path="/viagens/:id" element={<PeriodoDetalhe />} />
+              <Route path="/relatorios" element={<RelatorioPrestacao />} />
+              <Route path="/configuracoes" element={<Documentos />} />
+            </Route>
+
+            {/* Rotas antigas mantidas por compatibilidade (links já compartilhados) */}
             <Route element={<Layout />}>
               <Route path="/painel" element={<Painel />} />
               <Route path="/periodos" element={<Periodos />} />
