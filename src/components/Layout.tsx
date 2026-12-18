@@ -15,23 +15,33 @@ import {
   Wallet,
   FileText,
   Settings,
+  Monitor,
+  CircleDot,
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase/client'
+import { usePapel } from '@/hooks/use-papel'
 import { CORES } from '@/lib/visual'
 
 const NAV = [
-  { to: '/inicio', rotulo: 'Início', icone: Home },
-  { to: '/caminhoes', rotulo: 'Caminhões', icone: Truck },
-  { to: '/motoristas', rotulo: 'Motoristas', icone: Users },
-  { to: '/periodos', rotulo: 'Viagens', icone: Route },
-  { to: '/custos', rotulo: 'Custos', icone: Wallet },
-  { to: '/relatorio-prestacao', rotulo: 'Relatórios', icone: FileText },
-  { to: '/configuracoes', rotulo: 'Configurações', icone: Settings },
+  { to: '/inicio', rotulo: 'Início', icone: Home, soEquipe: false },
+  { to: '/caminhoes', rotulo: 'Caminhões', icone: Truck, soEquipe: false },
+  { to: '/motoristas', rotulo: 'Motoristas', icone: Users, soEquipe: false },
+  { to: '/periodos', rotulo: 'Viagens', icone: Route, soEquipe: false },
+  { to: '/custos', rotulo: 'Custos', icone: Wallet, soEquipe: false },
+  { to: '/relatorio-prestacao', rotulo: 'Relatórios', icone: FileText, soEquipe: false },
+  { to: '/configuracoes', rotulo: 'Configurações', icone: Settings, soEquipe: false },
+]
+
+// Itens exclusivos da equipe VetorFrota — cliente não vê o Console nem Pneus.
+const NAV_EQUIPE = [
+  { to: '/console', rotulo: 'Console', icone: Monitor, soEquipe: true },
+  { to: '/pneus', rotulo: 'Pneus', icone: CircleDot, soEquipe: true },
 ]
 
 export default function Layout() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
+  const { ehEquipe, carregando: papelCarregando } = usePapel()
   const mainRef = useRef<HTMLElement>(null)
   const lastPath = useRef(pathname)
   const drawerRef = useRef<HTMLDivElement>(null)
@@ -60,7 +70,7 @@ export default function Layout() {
   }
 
   const itensNav = (aoClicar?: () => void) =>
-    NAV.map((item) => {
+    NAV.concat(ehEquipe ? NAV_EQUIPE : []).map((item) => {
       const Icone = item.icone
       return (
         <NavLink
@@ -148,7 +158,11 @@ export default function Layout() {
           className="hidden md:flex flex-col w-60 shrink-0 px-3 py-4 gap-1 sticky top-[57px] h-[calc(100dvh-57px)] overflow-y-auto"
           style={{ background: CORES.grafite }}
         >
-          {itensNav()}
+          {papelCarregando ? (
+            <div className="h-4 w-28 rounded bg-white/10 animate-pulse mx-3" aria-hidden="true" />
+          ) : (
+            itensNav()
+          )}
         </aside>
 
         {/* Gaveta (celular) */}
@@ -174,7 +188,7 @@ export default function Layout() {
               style={{ background: CORES.grafite }}
               onClick={(e) => e.stopPropagation()}
             >
-              {itensNav(() => setGavetaAberta(false))}
+              {!papelCarregando && itensNav(() => setGavetaAberta(false))}
             </div>
           </div>
         )}

@@ -3,12 +3,15 @@
 // Em jogo, Cliente, O que está fora do lugar, Agente, Ação sugerida, Resolver.
 // Pode ficar vazia: telemetria e lançamentos de viagem ainda não alimentam de verdade.
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { supabase } from '@/lib/supabase/client'
+import type { Database } from '@/lib/supabase/types'
 import { PageTitulo, CartaoNumero, Cartao, Acao } from '@/components/ui/vetorfrota'
 import { CORES, ROTULO_FONTE } from '@/lib/visual'
 import { formatarMoeda } from '@/lib/calculos'
 import { Skeleton } from '@/components/ui/skeleton'
+import { usePapel } from '@/hooks/use-papel'
+import { Link } from 'react-router-dom'
 import {
   Dialog,
   DialogContent,
@@ -52,9 +55,15 @@ const ROTULO_AGENTE: Record<string, string> = {
   fechamento: 'Fechamento',
 }
 
-const ABERTAS = ['aberta', 'com_a_equipe', 'aguardando_o_cliente']
+// Status que contam como "na fila" — o mesmo union de status_excecao do banco
+const ABERTAS: Database['public']['Enums']['status_excecao'][] = [
+  'aberta',
+  'com_a_equipe',
+  'aguardando_o_cliente',
+]
 
 export default function Console() {
+  const { ehEquipe, carregando: papelCarregando } = usePapel()
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState(false)
   const [lista, setLista] = useState<Excecao[]>([])
@@ -99,8 +108,9 @@ export default function Console() {
   }, [])
 
   useEffect(() => {
-    carregar()
-  }, [carregar])
+    // Só consulta a fila quando o papel confirmou equipe — o cliente não lê exceção.
+    if (!papelCarregando && ehEquipe) carregar()
+  }, [carregar, papelCarregando, ehEquipe])
 
   const resolver = async () => {
     if (!resolvendo) return
@@ -128,6 +138,42 @@ export default function Console() {
           (lista.filter((e) => !e.prazo || new Date(e.prazo) >= new Date()).length / naFila) * 100,
         )
       : 100
+
+  // Cliente (ou papel ainda desconhecido) não entra no Console: aviso com volta ao Início
+  if (!papelCarregando && !ehEquipe) {
+    return (
+      <div className="space-y-6 pb-16 max-w-xl">
+        <PageTitulo titulo="Central de operação" subtitulo="Acesso restrito" />
+        <Cartao>
+          <div className="p-6 space-y-4">
+            <p className="text-sm font-semibold" style={{ color: CORES.texto }}>
+              Este espaço é da equipe VetorFrota.
+            </p>
+            <p className="text-sm" style={{ color: CORES.textoSecundario }}>
+              A fila de exceções e os dados de todos os clientes ficam no Console da equipe. Seu
+              acesso é ao Painel da sua transportadora.
+            </p>
+            <Link to="/painel" className="inline-block">
+              <Acao variante="contorno">Ir para o Painel</Acao>
+            </Link>
+          </div>
+        </Cartao>
+      </div>
+    )
+  }
+
+  if (papelCarregando) {
+    return (
+      <div className="space-y-4 pb-16">
+        <Skeleton className="h-8 w-72 bg-black/5" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-[110px] rounded-xl bg-black/5" />
+          ))}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-8 pb-16">

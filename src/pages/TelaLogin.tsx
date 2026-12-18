@@ -1,12 +1,15 @@
 // Tela de acesso — login por e-mail e senha (Supabase Auth).
 // Um único acesso por transportadora, como combinado.
+// Depois de entrar, navega pelo papel: cliente vai ao Painel, equipe ao Console.
 
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase/client'
 import { Acao } from '@/components/ui/vetorfrota'
 import { CORES } from '@/lib/visual'
 
 export default function TelaLogin() {
+  const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
   const [carregando, setCarregando] = useState(false)
@@ -16,13 +19,30 @@ export default function TelaLogin() {
     e.preventDefault()
     setErro(null)
     setCarregando(true)
-    const { error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password: senha,
-    })
-    setCarregando(false)
-    if (error) {
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password: senha,
+      })
+      if (error) throw error
+
+      // Papel vem de usuario_app (RLS libera a própria linha). Sem registro,
+      // cai no Painel do cliente — comportamento seguro por padrão.
+      const { data: usuario } = await supabase
+        .from('usuario_app')
+        .select('acesso')
+        .eq('id', data.user.id)
+        .maybeSingle()
+
+      if (usuario?.acesso === 'equipe') {
+        navigate('/console', { replace: true })
+      } else {
+        navigate('/painel', { replace: true })
+      }
+    } catch {
       setErro('E-mail ou senha incorretos. Tente novamente.')
+    } finally {
+      setCarregando(false)
     }
   }
 

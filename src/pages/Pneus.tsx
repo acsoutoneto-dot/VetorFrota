@@ -1,5 +1,5 @@
 // Pneus: cadastro e consulta por NÚMERO DE FOGO (único), vinculado ao caminhão
-// com posição no veículo, sulco (mm) e data de instalação.
+// com posição no veículo, marca, km atual e data da última movimentação.
 // Número de fogo repetido é recusado. Movimentação via WhatsApp fica para depois.
 
 import { useEffect, useState, useCallback } from 'react'
@@ -17,14 +17,16 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { toast } from '@/hooks/use-toast'
+import { usePapel } from '@/hooks/use-papel'
 
 type Pneu = {
   id: string
   numero_fogo: string
   veiculo_placa: string | null
-  posicao: string | null
-  sulco_mm: number | null
-  data_instalacao: string | null
+  posicao_atual: string | null
+  km_atual: number | null
+  marca: string | null
+  data_ultima_movimentacao: string | null
   status: string
 }
 
@@ -51,6 +53,7 @@ const POSICOES = [
 ]
 
 export default function Pneus() {
+  const { empresaId } = usePapel()
   const [carregando, setCarregando] = useState(true)
   const [lista, setLista] = useState<Pneu[]>([])
   const [cavalos, setCavalos] = useState<Cavalo[]>([])
@@ -59,7 +62,8 @@ export default function Pneus() {
   const [numeroFogo, setNumeroFogo] = useState('')
   const [placa, setPlaca] = useState('')
   const [posicao, setPosicao] = useState('')
-  const [sulco, setSulco] = useState('')
+  const [marca, setMarca] = useState('')
+  const [kmAtual, setKmAtual] = useState('')
   const [dataInstalacao, setDataInstalacao] = useState('')
   const [salvando, setSalvando] = useState(false)
 
@@ -68,7 +72,9 @@ export default function Pneus() {
     try {
       const { data: pneus, error } = await supabase
         .from('pneu')
-        .select('id, numero_fogo, veiculo_placa, posicao, sulco_mm, data_instalacao, status')
+        .select(
+          'id, numero_fogo, veiculo_placa, posicao_atual, km_atual, marca, data_ultima_movimentacao, status',
+        )
         .order('numero_fogo')
       if (error) throw error
       setLista((pneus ?? []) as Pneu[])
@@ -107,11 +113,13 @@ export default function Pneus() {
     setSalvando(true)
     try {
       const { error } = await supabase.from('pneu').insert({
+        empresa_id: empresaId ?? undefined,
         numero_fogo: fogo,
         veiculo_placa: placa,
-        posicao: posicao || null,
-        sulco_mm: sulco ? Number(sulco.replace(',', '.')) : null,
-        data_instalacao: dataInstalacao || null,
+        posicao_atual: posicao || null,
+        km_atual: kmAtual ? Number(kmAtual.replace('.', '').replace(',', '.')) : null,
+        marca: marca.trim() || null,
+        data_ultima_movimentacao: dataInstalacao || null,
         status: 'em_uso',
       })
       if (error) {
@@ -129,7 +137,8 @@ export default function Pneus() {
         setNumeroFogo('')
         setPlaca('')
         setPosicao('')
-        setSulco('')
+        setMarca('')
+        setKmAtual('')
         setDataInstalacao('')
         carregar()
       }
@@ -211,20 +220,32 @@ export default function Pneus() {
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="sulco">Sulco (mm)</Label>
+            <Label htmlFor="marca">Marca</Label>
             <Input
-              id="sulco"
-              value={sulco}
-              onChange={(e) => setSulco(e.target.value)}
-              inputMode="decimal"
-              placeholder="Ex.: 14,5"
+              id="marca"
+              value={marca}
+              onChange={(e) => setMarca(e.target.value)}
+              placeholder="Ex.: Michelin"
               className="bg-white"
               style={{ borderColor: CORES.borda }}
               autoComplete="off"
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="data-inst">Data de instalação</Label>
+            <Label htmlFor="km-atual">KM atual</Label>
+            <Input
+              id="km-atual"
+              value={kmAtual}
+              onChange={(e) => setKmAtual(e.target.value)}
+              inputMode="numeric"
+              placeholder="Ex.: 850000"
+              className="bg-white"
+              style={{ borderColor: CORES.borda }}
+              autoComplete="off"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="data-inst">Data da última movimentação</Label>
             <Input
               id="data-inst"
               type="date"
@@ -235,7 +256,7 @@ export default function Pneus() {
             />
           </div>
           <Acao
-            type="submit"
+            tipo="submit"
             disabled={salvando}
             className="sm:col-span-2 lg:col-span-1 w-full min-h-[44px]"
           >
@@ -275,10 +296,13 @@ export default function Pneus() {
                       Posição
                     </th>
                     <th scope="col" className="px-4 py-3 font-semibold">
-                      Sulco
+                      Marca
                     </th>
                     <th scope="col" className="px-4 py-3 font-semibold">
-                      Instalado em
+                      KM atual
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-semibold">
+                      Última movimentação
                     </th>
                     <th scope="col" className="px-4 py-3 font-semibold">
                       Situação
@@ -296,11 +320,16 @@ export default function Pneus() {
                         {p.numero_fogo}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">{p.veiculo_placa ?? '—'}</td>
-                      <td className="px-4 py-3">{p.posicao ?? '—'}</td>
-                      <td className="px-4 py-3">{p.sulco_mm != null ? `${p.sulco_mm} mm` : '—'}</td>
+                      <td className="px-4 py-3">{p.posicao_atual ?? '—'}</td>
+                      <td className="px-4 py-3">{p.marca ?? '—'}</td>
                       <td className="px-4 py-3 whitespace-nowrap">
-                        {p.data_instalacao
-                          ? new Date(`${p.data_instalacao}T12:00:00`).toLocaleDateString('pt-BR')
+                        {p.km_atual != null ? `${p.km_atual.toLocaleString('pt-BR')} km` : '—'}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {p.data_ultima_movimentacao
+                          ? new Date(`${p.data_ultima_movimentacao}T12:00:00`).toLocaleDateString(
+                              'pt-BR',
+                            )
                           : '—'}
                       </td>
                       <td className="px-4 py-3">{p.status === 'em_uso' ? 'Em uso' : p.status}</td>

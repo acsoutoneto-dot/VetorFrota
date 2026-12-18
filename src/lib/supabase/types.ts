@@ -1877,6 +1877,119 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      avaliar_excecoes: { Args: Record<PropertyKey, never>; Returns: number }
+      motor_excecoes_abastecimento: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          acao_sugerida: string | null
+          agente: Database['public']['Enums']['tipo_agente']
+          atualizado_em: string
+          caminhao_id: string | null
+          criado_em: string
+          descricao: string
+          empresa_id: string
+          historico: NonNullable<Json>
+          id: string
+          impacto_mensal: number | null
+          motorista_id: string | null
+          prazo: string | null
+          resolucao: string | null
+          responsavel: string | null
+          status: Database['public']['Enums']['status_excecao']
+          tipo: Database['public']['Enums']['tipo_excecao']
+          titulo: string
+        }[]
+        SetofOptions: {
+          from: '*'
+          to: 'excecao'
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      motor_excecoes_consumo: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          acao_sugerida: string | null
+          agente: Database['public']['Enums']['tipo_agente']
+          atualizado_em: string
+          caminhao_id: string | null
+          criado_em: string
+          descricao: string
+          empresa_id: string
+          historico: NonNullable<Json>
+          id: string
+          impacto_mensal: number | null
+          motorista_id: string | null
+          prazo: string | null
+          resolucao: string | null
+          responsavel: string | null
+          status: Database['public']['Enums']['status_excecao']
+          tipo: Database['public']['Enums']['tipo_excecao']
+          titulo: string
+        }[]
+        SetofOptions: {
+          from: '*'
+          to: 'excecao'
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      motor_excecoes_marcha_lenta: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          acao_sugerida: string | null
+          agente: Database['public']['Enums']['tipo_agente']
+          atualizado_em: string
+          caminhao_id: string | null
+          criado_em: string
+          descricao: string
+          empresa_id: string
+          historico: NonNullable<Json>
+          id: string
+          impacto_mensal: number | null
+          motorista_id: string | null
+          prazo: string | null
+          resolucao: string | null
+          responsavel: string | null
+          status: Database['public']['Enums']['status_excecao']
+          tipo: Database['public']['Enums']['tipo_excecao']
+          titulo: string
+        }[]
+        SetofOptions: {
+          from: '*'
+          to: 'excecao'
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      motor_excecoes_telemetria_sem_dados: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          acao_sugerida: string | null
+          agente: Database['public']['Enums']['tipo_agente']
+          atualizado_em: string
+          caminhao_id: string | null
+          criado_em: string
+          descricao: string
+          empresa_id: string
+          historico: NonNullable<Json>
+          id: string
+          impacto_mensal: number | null
+          motorista_id: string | null
+          prazo: string | null
+          resolucao: string | null
+          responsavel: string | null
+          status: Database['public']['Enums']['status_excecao']
+          tipo: Database['public']['Enums']['tipo_excecao']
+          titulo: string
+        }[]
+        SetofOptions: {
+          from: '*'
+          to: 'excecao'
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       perfil_do_usuario: {
         Args: Record<PropertyKey, never>
         Returns: {
