@@ -1,10 +1,13 @@
 // Conversão entre as tabelas do Supabase e os tipos do app (src/types/index.ts).
 // Cada grupo tem "paraRow" (app → banco) e "paraApp" (banco → app).
+//
+// Regra do produto: o motorista aparece por CÓDIGO (M01, M02...) nas telas —
+// nome completo/CPF/telefone ficam só na tabela restrita motorista_contato.
 
-import type { CaminhaoRow, MotoristaRow, MotoristaContatoRow } from './types'
+import type { Tables, TablesInsert } from './types'
 import type {
-  Caminhao,
   Motorista,
+  Veiculo,
   DiariaTabela,
   CategoriaDespesa,
   TipoAdiantamento,
@@ -14,57 +17,51 @@ import type {
   ItemChecklistConfig,
 } from '@/types'
 
-type Comum = { id: string; empresa_id: string; ativo: boolean }
+type CaminhaoRow = Tables<'caminhao'>
+type MotoristaRow = Tables<'motorista'>
+type MotoristaContatoRow = Tables<'motorista_contato'>
 
-function num(v: unknown): number | null {
-  if (v === null || v === undefined) return null
+function num(v: unknown): number | undefined {
+  if (v === null || v === undefined) return undefined
   const n = typeof v === 'number' ? v : parseFloat(String(v))
-  return Number.isFinite(n) ? n : null
+  return Number.isFinite(n) ? n : undefined
 }
 
 // ---------------- Caminhão ----------------
-export function caminhaoParaRow(
-  app: Caminhao,
-  empresaId: string,
-): CaminhaoRow & { identificacao?: string } {
+export function caminhaoParaRow(app: Veiculo, empresaId: string): TablesInsert<'caminhao'> {
   return {
     id: app.id,
     empresa_id: empresaId,
     placa: app.placa.toUpperCase(),
-    apelido: app.apelido,
-    tipo: app.tipo === 'carreta' ? 'cavalo' : app.tipo,
-    montadora: app.montadora,
-    modelo: app.modelo,
-    ano: app.ano,
-    motor: app.motor ?? null,
-    capacidade_tanques_litros: app.capacidadeTanquesLitros ?? null,
-    linha_base_carregado_kml: app.linhaBaseCarregadoKml ?? null,
-    linha_base_vazio_kml: app.linhaBaseVazioKml ?? null,
-    motorista_principal_id: app.motoristaPrincipalId ?? null,
-    status: app.status,
+    apelido: app.identificacao,
+    tipo: app.tipo,
+    // montadora/modelo/ano são NOT NULL no banco; o cadastro do app não os pede.
+    montadora: 'Não informado',
+    modelo: 'Não informado',
+    ano: 1970,
+    identificacao: app.identificacao,
+    media_referencia_kml: app.media_referencia_kml ?? null,
+    tolerancia_percentual: app.tolerancia_percentual ?? null,
+    limite_tempo_carga_horas: app.limite_tempo_carga_horas ?? null,
+    limite_tempo_descarga_horas: app.limite_tempo_descarga_horas ?? null,
+    motorista_principal_id: null,
+    status: 'ativo',
+    ativo: app.ativo,
   }
 }
 
-export function caminhaoParaApp(r: any, contatos: MotoristaContatoRow[] = []): Caminhao {
+export function caminhaoParaApp(r: CaminhaoRow): Veiculo {
   return {
     id: r.id,
-    placa: r.placa,
-    apelido: r.apelido,
+    empresa_id: r.empresa_id,
     tipo: r.tipo,
-    montadora: r.montadora,
-    modelo: r.modelo,
-    ano: Number(r.ano),
-    motor: r.motor ?? '',
-    capacidadeTanquesLitros: num(r.capacidade_tanques_litros) ?? 0,
-    linhaBaseCarregadoKml: num(r.linha_base_carregado_kml) ?? 0,
-    linhaBaseVazioKml: num(r.linha_base_vazio_kml) ?? 0,
-    motoristaPrincipalId: r.motorista_principal_id ?? '',
-    status: r.status,
-    identificacao: r.identificacao ?? r.placa,
-    mediaReferenciaKml: num(r.media_referencia_kml) ?? undefined,
-    toleranciaPercentual: num(r.tolerancia_percentual) ?? undefined,
-    limiteTempoCargaHoras: num(r.limite_tempo_carga_horas) ?? undefined,
-    limiteTempoDescargaHoras: num(r.limite_tempo_descarga_horas) ?? undefined,
+    placa: r.placa,
+    identificacao: r.identificacao ?? r.apelido ?? r.placa,
+    media_referencia_kml: num(r.media_referencia_kml),
+    tolerancia_percentual: num(r.tolerancia_percentual),
+    limite_tempo_carga_horas: num(r.limite_tempo_carga_horas),
+    limite_tempo_descarga_horas: num(r.limite_tempo_descarga_horas),
+    ativo: r.ativo,
   }
 }
 
@@ -72,66 +69,61 @@ export function caminhaoParaApp(r: any, contatos: MotoristaContatoRow[] = []): C
 export function motoristaParaApp(r: MotoristaRow, contato?: MotoristaContatoRow): Motorista {
   return {
     id: r.id,
-    nome: contato?.nome ?? r.apelido ?? r.codigo,
-    codigo: r.codigo,
+    empresa_id: r.empresa_id,
+    // Nome CURTO (primeiro + segundo) no cadastro visível; completo só no contato.
+    nome: r.apelido ?? contato?.nome ?? r.codigo,
     telefone: contato?.telefone ?? '',
-    cnhCategoria: '',
-    cnhVencimento: '',
     ativo: r.ativo,
+    apelido: r.apelido ?? undefined,
   }
 }
 
 // ---------------- Cadastros simples ----------------
 export function diariaParaApp(r: any): DiariaTabela {
-  return { id: r.id, nome: r.nome, valor: Number(r.valor), ativa: r.ativo }
+  return { id: r.id, empresa_id: r.empresa_id, nome: r.nome, valor: Number(r.valor) }
 }
 
 export function categoriaParaApp(r: any): CategoriaDespesa {
-  return { id: r.id, nome: r.nome, ativa: r.ativo }
+  return { id: r.id, empresa_id: r.empresa_id, nome: r.nome }
 }
 
 export function tipoAdiantamentoParaApp(r: any): TipoAdiantamento {
-  return { id: r.id, nome: r.nome, ativa: r.ativo }
+  return { id: r.id, empresa_id: r.empresa_id, nome: r.nome }
 }
 
 export function motivoPneuParaApp(r: any): MotivoMovimentacaoPneu {
-  return { id: r.id, nome: r.nome, ativa: r.ativo }
+  return { id: r.id, empresa_id: r.empresa_id, nome: r.nome }
 }
 
 export function postoParaApp(r: any): PostoCombustivel {
   return {
     id: r.id,
+    empresa_id: r.empresa_id,
     nome: r.nome,
-    cidadeUf: r.cidade_uf ?? '',
+    cidade_uf: r.cidade_uf ?? undefined,
     conveniado: r.conveniado,
-    ativa: r.ativo,
   }
 }
 
 export function pneuParaApp(r: any): Pneu {
   return {
     id: r.id,
-    numeroFogo: r.numero_fogo,
-    veiculoId: r.veiculo_id ?? '',
-    veiculoPlaca: r.veiculo_placa ?? '',
-    posicaoAtual: r.posicao_atual ?? '',
-    marca: r.marca ?? '',
-    modelo: r.modelo ?? '',
-    kmAtual: num(r.km_atual) ?? undefined,
-    dataUltimaMovimentacao: r.data_ultima_movimentacao ?? '',
-    status: r.status,
+    empresa_id: r.empresa_id,
+    numero_fogo: r.numero_fogo,
+    veiculo_id: r.veiculo_id ?? undefined,
+    veiculo_placa: r.veiculo_placa ?? undefined,
+    posicao_atual: r.posicao_atual ?? undefined,
+    data_ultima_movimentacao: r.data_ultima_movimentacao ?? '',
+    status: r.status as Pneu['status'],
   }
 }
 
 export function itemChecklistParaApp(r: any): ItemChecklistConfig {
   return {
     id: r.id,
-    tipoVeiculo: r.tipo_veiculo,
+    empresa_id: r.empresa_id,
+    tipo_veiculo: r.tipo_veiculo,
     nome: r.nome,
-    fotoObrigatoria: r.foto_obrigatoria,
-    ordem: Number(r.ordem),
-    ativa: r.ativo,
+    foto_obrigatoria: r.foto_obrigatoria,
   }
 }
-
-export type { Comum }
