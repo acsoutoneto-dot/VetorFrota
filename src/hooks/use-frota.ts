@@ -34,6 +34,8 @@ export interface ResumoPeriodo {
 export interface LivroCustoLinha {
   id: string
   data: string
+  caminhaoId: string | null
+  motoristaId: string | null
   caminhaoApelido: string
   motoristaCodigo: string | null
   categoria: string
@@ -41,8 +43,9 @@ export interface LivroCustoLinha {
   fonte: string
   situacao: string
   descricao: string
-  quantidade: number
-  valorTotal: number
+  valor: number
+  litros: number | null
+  km: number | null
 }
 
 export interface LinhaTempoItem {
@@ -138,21 +141,26 @@ export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string
       // Nota: nome do motorista fica na tabela restrita motorista_contato (1:1).
       const { data: motoristasData, error: errMot } = await supabase
         .from('motorista')
-        .select('id, codigo, contato: motorista_contato(nome)')
+        .select('id, codigo')
         .order('codigo')
       if (errMot) throw errMot
 
+      const { data: contatosData, error: errContato } = await supabase
+        .from('motorista_contato')
+        .select('motorista_id, nome')
+      if (errContato) throw errContato
+
       const { data: telemetria, error: errTel } = await supabase
         .from('telemetria_diaria')
-        .select('caminhao_id, motorista_id, data_referencia, km_rodado, litros_diesel')
-        .gte('data_referencia', inicioMes(mesEfetivo).slice(0, 10))
-        .lte('data_referencia', fimMes(mesEfetivo).slice(0, 10))
+        .select('caminhao_id, motorista_id, data, km, litros')
+        .gte('data', inicioMes(mesEfetivo).slice(0, 10))
+        .lte('data', fimMes(mesEfetivo).slice(0, 10))
       if (errTel) throw errTel
 
       const { data: livroData, error: errLivro } = await supabase
         .from('livro_custo')
         .select(
-          'id, data, caminhao_id, motorista_id, categoria, origem, fonte, situacao, descricao, quantidade, valor_total',
+          'id, data, caminhao_id, motorista_id, categoria, origem, fonte, situacao, descricao, valor, litros, km',
         )
         .gte('data', inicioMes(mesEfetivo).slice(0, 10))
         .lte('data', fimMes(mesEfetivo).slice(0, 10))
@@ -161,9 +169,7 @@ export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string
 
       const mapaCavalo = new Map(cavalosData.map((c) => [c.id, c]))
       const codigosMotorista = new Map((motoristasData ?? []).map((m) => [m.id, m.codigo]))
-      const nomesMotorista = new Map(
-        (motoristasData ?? []).map((m) => [m.id, m.contato?.[0]?.nome ?? null]),
-      )
+      const nomesMotorista = new Map((contatosData ?? []).map((c) => [c.motorista_id, c.nome]))
 
       // Resumo do mês
       let custoTotal = 0
@@ -173,8 +179,8 @@ export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string
       const litrosPorCavalo = new Map<string, number>()
       const kmPorCavalo = new Map<string, number>()
       for (const t of telemetria ?? []) {
-        const km = Number(t.km_rodado) || 0
-        const litros = Number(t.litros_diesel) || 0
+        const km = Number(t.km) || 0
+        const litros = Number(t.litros) || 0
         kmTotal += km
         litrosTotal += litros
         kmPorCavalo.set(t.caminhao_id, (kmPorCavalo.get(t.caminhao_id) ?? 0) + km)
@@ -182,7 +188,7 @@ export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string
       }
       for (const l of livroData ?? []) {
         if (l.situacao === 'cancelado' || !l.caminhao_id) continue
-        const valor = Number(l.valor_total) || 0
+        const valor = Number(l.valor) || 0
         custoTotal += valor
         custoPorCavalo.set(l.caminhao_id, (custoPorCavalo.get(l.caminhao_id) ?? 0) + valor)
       }
@@ -240,6 +246,8 @@ export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string
       const listaLivro: LivroCustoLinha[] = (livroData ?? []).map((l) => ({
         id: l.id,
         data: l.data,
+        caminhaoId: l.caminhao_id,
+        motoristaId: l.motorista_id,
         caminhaoApelido: l.caminhao_id ? (mapaCavalo.get(l.caminhao_id)?.apelido ?? '—') : '—',
         motoristaCodigo: l.motorista_id ? (codigosMotorista.get(l.motorista_id) ?? null) : null,
         categoria: l.categoria,
@@ -247,8 +255,9 @@ export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string
         fonte: l.fonte,
         situacao: l.situacao,
         descricao: l.descricao ?? '',
-        quantidade: Number(l.quantidade) || 0,
-        valorTotal: Number(l.valor_total) || 0,
+        valor: Number(l.valor) || 0,
+        litros: l.litros != null ? Number(l.litros) : null,
+        km: l.km != null ? Number(l.km) : null,
       }))
       setLivro(listaLivro)
 
@@ -260,16 +269,14 @@ export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string
           for (const l of listaLivro) {
             if (l.situacao === 'cancelado' || l.caminhaoApelido !== c.apelido) continue
             porCategoria[l.categoria] ??= { valor: 0, km: kmTotal }
-            porCategoria[l.categoria].valor += l.valorTotal
+            porCategoria[l.categoria].valor += l.valor
           }
           const linhaTempo: LinhaTempoItem[] = (telemetria ?? [])
-            .filter((t) => t.caminhao_id === c.id && (Number(t.km_rodado) || 0) > 0)
+            .filter((t) => t.caminhao_id === c.id && (Number(t.km) || 0) > 0)
             .map((t) => ({
-              data: t.data_referencia,
-              descricao: `Viagem registrada — ${formatarNumeroBR(Number(t.km_rodado) || 0)} km${
-                (Number(t.litros_diesel) || 0) > 0
-                  ? `, ${formatarNumeroBR(Number(t.litros_diesel))} litros`
-                  : ''
+              data: t.data,
+              descricao: `Viagem registrada — ${formatarNumeroBR(Number(t.km) || 0)} km${
+                (Number(t.litros) || 0) > 0 ? `, ${formatarNumeroBR(Number(t.litros))} litros` : ''
               }`,
               valor: null,
               origem: 'viagem',
@@ -281,7 +288,7 @@ export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string
                 .map((l) => ({
                   data: l.data,
                   descricao: l.descricao || 'Lançamento de custo',
-                  valor: l.valorTotal,
+                  valor: l.valor,
                   origem: l.origem,
                   fonte: l.fonte,
                 })),

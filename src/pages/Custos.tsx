@@ -27,14 +27,14 @@ export default function Custos() {
   const [origem, setOrigem] = useState<string>('todas')
   const [categoria, setCategoria] = useState<string>('todas')
 
-  const { carregando, erro, lancamentos, cavalos, motoristas } = useFrota(mes)
+  const { carregando, erro, livro: lancamentos, cavalos, motoristas } = useFrota(mes)
 
   const linhas = useMemo(
     () =>
       lancamentos.filter(
         (l) =>
-          (caminhaoId === 'todos' || l.caminhao_id === caminhaoId) &&
-          (motoristaId === 'todos' || l.motorista_id === motoristaId) &&
+          (caminhaoId === 'todos' || l.caminhaoId === caminhaoId) &&
+          (motoristaId === 'todos' || l.motoristaId === motoristaId) &&
           (origem === 'todas' || l.origem === origem) &&
           (categoria === 'todas' || l.categoria === categoria),
       ),
@@ -61,8 +61,8 @@ export default function Custos() {
     const linhasCsv = linhas.map((l) =>
       [
         l.data,
-        l.caminhao_apelido ?? '',
-        l.motorista_codigo ?? '',
+        l.caminhaoApelido ?? '',
+        l.motoristaCodigo ?? '',
         ROTULO_CATEGORIA[l.categoria] ?? l.categoria,
         l.descricao ?? '',
         l.valor.toFixed(2).replace('.', ','),
@@ -231,13 +231,13 @@ export default function Custos() {
                     className="px-4 py-3 font-semibold whitespace-nowrap"
                     style={{ color: CORES.texto }}
                   >
-                    {l.caminhao_apelido ?? '—'}
+                    {l.caminhaoApelido ?? '—'}
                   </td>
                   <td
                     className="px-4 py-3 tabular-nums whitespace-nowrap"
                     style={{ color: CORES.texto }}
                   >
-                    {l.motorista_codigo ?? '—'}
+                    {l.motoristaCodigo ?? '—'}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap" style={{ color: CORES.texto }}>
                     {ROTULO_CATEGORIA[l.categoria] ?? l.categoria}

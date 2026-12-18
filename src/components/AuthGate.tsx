@@ -2,11 +2,12 @@
 // Sem usuário: mostra a tela de login. Com usuário: libera o app.
 
 import { useEffect, useState } from 'react'
+import { Outlet } from 'react-router-dom'
 import { supabase } from '@/lib/supabase/client'
 import TelaLogin from '@/pages/TelaLogin'
 import { CORES } from '@/lib/visual'
 
-export function AuthGate({ children }: { children: React.ReactNode }) {
+export function AuthGate({ children }: { children?: React.ReactNode }) {
   const [carregando, setCarregando] = useState(true)
   const [logado, setLogado] = useState(false)
 
@@ -40,5 +41,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     )
   }
 
-  return logado ? <>{children}</> : <TelaLogin />
+  // Usado como rota de layout (<Route element={<AuthGate />}>): sem children,
+  // as rotas aninhadas chegam pelo Outlet do react-router.
+  return logado ? children != null ? <>{children}</> : <Outlet /> : <TelaLogin />
 }
