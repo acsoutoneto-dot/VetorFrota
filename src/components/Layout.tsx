@@ -17,6 +17,7 @@ import {
   Settings,
   Monitor,
   CircleDot,
+  FolderOpen,
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase/client'
 import { usePapel } from '@/hooks/use-papel'
@@ -29,6 +30,7 @@ const NAV = [
   { to: '/motoristas', rotulo: 'Motoristas', icone: Users, soEquipe: false },
   { to: '/periodos', rotulo: 'Viagens', icone: Route, soEquipe: false },
   { to: '/custos', rotulo: 'Custos', icone: Wallet, soEquipe: false },
+  { to: '/documentos-multas', rotulo: 'Documentos e multas', icone: FolderOpen, soEquipe: false },
   { to: '/relatorio-prestacao', rotulo: 'Relatórios', icone: FileText, soEquipe: false },
   { to: '/configuracoes', rotulo: 'Configurações', icone: Settings, soEquipe: false },
 ]

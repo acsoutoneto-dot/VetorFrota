@@ -21,6 +21,7 @@ const Cadastros = lazy(() => import('@/pages/Cadastros'))
 const WhatsAppSimulador = lazy(() => import('@/pages/WhatsAppSimulador'))
 const RelatorioPrestacao = lazy(() => import('@/pages/RelatorioPrestacao'))
 const Documentos = lazy(() => import('@/pages/Documentos'))
+const DocumentosMultas = lazy(() => import('@/pages/DocumentosNovo'))
 const Console = lazy(() => import('@/pages/Console'))
 const Pneus = lazy(() => import('@/pages/Pneus'))
 const NotFound = lazy(() => import('@/pages/NotFound'))
@@ -63,6 +64,7 @@ const App = () => (
               <Route path="/viagens" element={<Periodos />} />
               <Route path="/viagens/:id" element={<PeriodoDetalhe />} />
               <Route path="/relatorios" element={<RelatorioPrestacao />} />
+              <Route path="/documentos-multas" element={<DocumentosMultas />} />
               <Route path="/configuracoes" element={<Documentos />} />
             </Route>
 
