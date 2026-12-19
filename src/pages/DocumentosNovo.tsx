@@ -648,10 +648,28 @@ export default function Documentos() {
               id="arquivo-doc"
               type="file"
               accept="application/pdf,image/jpeg,image/png"
-              onChange={(e) => setArquivo(e.target.files?.[0] ?? null)}
+              onChange={(e) => {
+                const escolhido = e.target.files?.[0] ?? null
+                if (escolhido && escolhido.size > 10 * 1024 * 1024) {
+                  toast({
+                    title: 'Arquivo muito grande',
+                    description: 'O limite é 10 MB. Escolha um arquivo menor.',
+                    variant: 'destructive',
+                  })
+                  e.target.value = ''
+                  setArquivo(null)
+                  return
+                }
+                setArquivo(escolhido)
+              }}
               className="bg-white"
               style={{ borderColor: CORES.borda }}
             />
+            {arquivo && (
+              <p className="text-xs" style={{ color: CORES.textoSecundario }}>
+                {arquivo.name} — {(arquivo.size / 1024 / 1024).toFixed(1)} MB
+              </p>
+            )}
           </div>
           <DialogFooter>
             <Acao
