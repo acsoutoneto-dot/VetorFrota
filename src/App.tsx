@@ -49,9 +49,13 @@ const App = () => (
           }
         >
           <Routes>
+            {/* AuthGate barra a entrada; Layout traz o menu grafite (lateral ou gaveta)
+                também no Início — antes o Início ficava sem menu, travando o usuário. */}
             <Route path="/" element={<AuthGate />}>
-              <Route index element={<Inicio />} />
-              <Route path="inicio" element={<Inicio />} />
+              <Route element={<Layout />}>
+                <Route index element={<Inicio />} />
+                <Route path="inicio" element={<Inicio />} />
+              </Route>
             </Route>
 
             <Route element={<Layout />}>
