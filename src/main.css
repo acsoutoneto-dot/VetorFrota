@@ -97,6 +97,13 @@ textarea:-webkit-autofill:focus {
   outline: none;
 }
 
+/* A logo clara da tela de login tem fundo branco no próprio arquivo PNG.
+   mix-blend-mode: multiply faz o branco desaparecer sobre o fundo #F4F4F1
+   da página, sem caixa — o traço grafite da marca fica intacto. */
+.logo-login {
+  mix-blend-mode: multiply;
+}
+
 @layer utilities {
   @keyframes accordion-down {
     from {

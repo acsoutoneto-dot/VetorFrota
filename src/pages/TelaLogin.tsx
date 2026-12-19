@@ -64,7 +64,7 @@ export default function TelaLogin() {
           alt="VetorFrota — Gestão de frota"
           width={1200}
           height={360}
-          className="h-14 w-auto mb-6"
+          className="logo-login h-14 w-auto mb-6"
         />
 
         <div
