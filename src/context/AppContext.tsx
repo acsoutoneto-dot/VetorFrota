@@ -27,6 +27,7 @@ import {
   AuditoriaRegistro,
   PerfilUsuario,
 } from '@/types'
+import { gravarLivroCustoConferencia, type EstadoParaLivro } from '@/lib/conferencia-livro'
 import {
   EMPRESA_DEMO,
   USUARIOS_DEMO,
@@ -519,98 +520,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [state.usuarioAtual],
   )
 
-  // Conferência Humana
-  const confirmarLancamento = useCallback(
-    (tipo: 'diesel' | 'arla' | 'despesa' | 'viagem' | 'pneu', id: string) => {
-      setState((prev) => {
-        const agora = new Date().toISOString()
-        const conferenteNome = prev.usuarioAtual.nome
-
-        if (tipo === 'diesel') {
-          return {
-            ...prev,
-            diesel: prev.diesel.map((d) =>
-              d.id === id
-                ? {
-                    ...d,
-                    situacao: 'conferido',
-                    conferido_por: conferenteNome,
-                    conferido_em: agora,
-                    editado_na_conferencia: false,
-                  }
-                : d,
-            ),
-          }
-        }
-        if (tipo === 'arla') {
-          return {
-            ...prev,
-            arla: prev.arla.map((a) =>
-              a.id === id
-                ? {
-                    ...a,
-                    situacao: 'conferido',
-                    conferido_por: conferenteNome,
-                    conferido_em: agora,
-                    editado_na_conferencia: false,
-                  }
-                : a,
-            ),
-          }
-        }
-        if (tipo === 'despesa') {
-          return {
-            ...prev,
-            despesas: prev.despesas.map((dp) =>
-              dp.id === id
-                ? {
-                    ...dp,
-                    situacao: 'conferido',
-                    conferido_por: conferenteNome,
-                    conferido_em: agora,
-                    editado_na_conferencia: false,
-                  }
-                : dp,
-            ),
-          }
-        }
-        if (tipo === 'viagem') {
-          return {
-            ...prev,
-            viagens: prev.viagens.map((v) =>
-              v.id === id
-                ? {
-                    ...v,
-                    situacao: 'conferido',
-                    conferido_por: conferenteNome,
-                    conferido_em: agora,
-                    editado_na_conferencia: false,
-                  }
-                : v,
-            ),
-          }
-        }
-        if (tipo === 'pneu') {
-          return {
-            ...prev,
-            movimentacoesPneu: prev.movimentacoesPneu.map((m) =>
-              m.id === id
-                ? {
-                    ...m,
-                    situacao: 'conferido',
-                    conferido_por: conferenteNome,
-                    conferido_em: agora,
-                  }
-                : m,
-            ),
-          }
-        }
-        return prev
-      })
-    },
-    [],
-  )
-
+  // Confirma (opcionalmente corrigindo) o lançamento: marca conferido no estado
+  // local E grava a linha correspondente no livro_custo (Supabase), apontando o
+  // lançamento de origem. Idempotente: upsert com ON CONFLICT (tabela_origem)
+  // — conferir de novo atualiza a mesma linha, nunca duplica.
   const corrigirEConfirmarLancamento = useCallback(
     (
       tipo: 'diesel' | 'arla' | 'despesa' | 'viagem' | 'pneu',
@@ -621,65 +534,69 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setState((prev) => {
         const agora = new Date().toISOString()
         const conferenteNome = prev.usuarioAtual.nome
+        const editado = descricaoDiff.length > 0
+
+        const marcar = <T extends { id: string }>(lista: T[]) =>
+          lista.map((item) =>
+            item.id === id
+              ? {
+                  ...item,
+                  ...(editado ? valoresNovos : {}),
+                  situacao: 'conferido' as const,
+                  conferido_por: conferenteNome,
+                  conferido_em: agora,
+                  ...(tipo === 'pneu'
+                    ? {}
+                    : {
+                        editado_na_conferencia: editado,
+                        diff_conferencia: editado ? descricaoDiff : undefined,
+                      }),
+                }
+              : item,
+          )
 
         if (tipo === 'diesel') {
-          return {
-            ...prev,
-            diesel: prev.diesel.map((d) =>
-              d.id === id
-                ? {
-                    ...d,
-                    ...valoresNovos,
-                    situacao: 'conferido',
-                    conferido_por: conferenteNome,
-                    conferido_em: agora,
-                    editado_na_conferencia: true,
-                    diff_conferencia: descricaoDiff,
-                  }
-                : d,
-            ),
-          }
+          return { ...prev, diesel: marcar(prev.diesel) }
+        }
+        if (tipo === 'arla') {
+          return { ...prev, arla: marcar(prev.arla) }
         }
         if (tipo === 'despesa') {
-          return {
-            ...prev,
-            despesas: prev.despesas.map((dp) =>
-              dp.id === id
-                ? {
-                    ...dp,
-                    ...valoresNovos,
-                    situacao: 'conferido',
-                    conferido_por: conferenteNome,
-                    conferido_em: agora,
-                    editado_na_conferencia: true,
-                    diff_conferencia: descricaoDiff,
-                  }
-                : dp,
-            ),
-          }
+          return { ...prev, despesas: marcar(prev.despesas) }
         }
         if (tipo === 'viagem') {
-          return {
-            ...prev,
-            viagens: prev.viagens.map((v) =>
-              v.id === id
-                ? {
-                    ...v,
-                    ...valoresNovos,
-                    situacao: 'conferido',
-                    conferido_por: conferenteNome,
-                    conferido_em: agora,
-                    editado_na_conferencia: true,
-                    diff_conferencia: descricaoDiff,
-                  }
-                : v,
-            ),
-          }
+          return { ...prev, viagens: marcar(prev.viagens) }
+        }
+        if (tipo === 'pneu') {
+          return { ...prev, movimentacoesPneu: marcar(prev.movimentacoesPneu) }
         }
         return prev
       })
+
+      // Gravação real no livro de custos (Supabase) — fora do setState.
+      void gravarLivroCustoConferencia(
+        tipo,
+        id,
+        valoresNovos,
+        {
+          empresa: state.empresa,
+          diesel: state.diesel as unknown as EstadoParaLivro['diesel'],
+          arla: state.arla as unknown as EstadoParaLivro['arla'],
+          despesas: state.despesas as unknown as EstadoParaLivro['despesas'],
+          viagens: state.viagens as unknown as EstadoParaLivro['viagens'],
+        },
+        state.usuarioAtual.nome,
+      )
     },
-    [],
+    [state],
+  )
+
+  // Conferência Humana
+  const confirmarLancamento = useCallback(
+    (tipo: 'diesel' | 'arla' | 'despesa' | 'viagem' | 'pneu', id: string) => {
+      corrigirEConfirmarLancamento(tipo, id, {}, '')
+    },
+    [corrigirEConfirmarLancamento],
   )
 
   // Lançamentos
