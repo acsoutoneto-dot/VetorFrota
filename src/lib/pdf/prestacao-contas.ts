@@ -97,12 +97,13 @@ export function montarHtmlPrestacao(d: DadosPrestacaoPDF): string {
     diesel: d.diesel,
     arla: d.arla,
   })
+  // REGRA DE INTEGRIDADE: PDF e totais mostram apenas lançamentos CONFERIDOS.
   // ARLA e média considerando apenas o diesel (Arla nunca soma aos litros de diesel)
-  const arlaAtivos = d.arla.filter((a) => a.situacao !== 'cancelado')
+  const arlaAtivos = d.arla.filter((a) => a.situacao === 'conferido')
   const arlaMotorista = arlaAtivos.reduce((s, a) => s + Number(a.valor_total || 0), 0)
   const arlaLitros = arlaAtivos.reduce((s, a) => s + Number(a.litros || 0), 0)
   const analitico = calcularAnaliticoPeriodo({ periodo, diesel: d.diesel, veiculoCavalo: null })
-  const dieselAtivos = d.diesel.filter((ab) => ab.situacao !== 'cancelado')
+  const dieselAtivos = d.diesel.filter((ab) => ab.situacao === 'conferido')
   const totalDieselValor = dieselAtivos.reduce((s, ab) => s + Number(ab.valor_total || 0), 0)
 
   const faixas = new Map<number, { dias: number; total: number }>()
@@ -122,6 +123,7 @@ export function montarHtmlPrestacao(d: DadosPrestacaoPDF): string {
     .join('')
 
   const despesasRows = d.despesas
+    .filter((dp) => dp.situacao === 'conferido')
     .map(
       (dp) => `<tr>
       <td>${esc(dataBR(dp.data))}</td>
@@ -134,6 +136,7 @@ export function montarHtmlPrestacao(d: DadosPrestacaoPDF): string {
     .join('')
 
   const adiantamentosRows = d.adiantamentos
+    .filter((ad) => ad.situacao === 'conferido')
     .map(
       (ad) => `<tr>
        <td>${esc(dataBR(ad.data))}</td>
@@ -171,6 +174,7 @@ export function montarHtmlPrestacao(d: DadosPrestacaoPDF): string {
     .join('')
 
   const viagensRows = d.viagens
+    .filter((v) => v.situacao === 'conferido')
     .map((v) => {
       const tempos = calcularTemposViagem(v, null)
       return `<tr>

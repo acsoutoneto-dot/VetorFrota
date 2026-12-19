@@ -35,9 +35,10 @@ export function calcularAcertoPeriodo(params: {
 
   const saldo_anterior = periodo.saldo_anterior || 0
 
-  // Soma de adiantamentos ativos (não cancelados)
+  // REGRA DE INTEGRIDADE: só lançamentos CONFERIDOS entram em qualquer total.
+  // Pendentes (a_conferir) e cancelados NUNCA somam.
   const soma_adiantamentos = adiantamentos
-    .filter((a) => a.situacao !== 'cancelado')
+    .filter((a) => a.situacao === 'conferido')
     .reduce((sum, a) => sum + Number(a.valor || 0), 0)
 
   const credito_viagem = Number((saldo_anterior + soma_adiantamentos).toFixed(2))
@@ -49,17 +50,17 @@ export function calcularAcertoPeriodo(params: {
 
   // Soma das despesas gerais
   const total_despesas = despesas
-    .filter((d) => d.situacao !== 'cancelado')
+    .filter((d) => d.situacao === 'conferido')
     .reduce((sum, d) => sum + Number(d.valor || 0), 0)
 
   // Combustível diesel pago pelo motorista (exceção que entra como despesa no acerto)
   const combustivel_motorista = diesel
-    .filter((d) => d.situacao !== 'cancelado' && d.pago_por === 'motorista')
+    .filter((d) => d.situacao === 'conferido' && d.pago_por === 'motorista')
     .reduce((sum, d) => sum + Number(d.valor_total || 0), 0)
 
   // ARLA pago pelo motorista (exceção que entra como despesa no acerto)
   const arla_motorista = arla
-    .filter((a) => a.situacao !== 'cancelado' && a.pago_por === 'motorista')
+    .filter((a) => a.situacao === 'conferido' && a.pago_por === 'motorista')
     .reduce((sum, a) => sum + Number(a.valor_total || 0), 0)
 
   const total_a_abater = Number(
@@ -111,9 +112,10 @@ export function calcularAnaliticoPeriodo(params: {
   const km_chegada = periodo.km_chegada || km_saida
   const distancia_percorrida = Math.max(0, km_chegada - km_saida)
 
-  // Total de litros de diesel (apenas abastecimentos ativos)
+  // Total de litros de diesel: apenas abastecimentos CONFERIDOS
+  // (pendentes de conferência nunca somam no acumulado)
   const total_diesel_litros = diesel
-    .filter((d) => d.situacao !== 'cancelado')
+    .filter((d) => d.situacao === 'conferido')
     .reduce((sum, d) => sum + Number(d.litros || 0), 0)
 
   let media_kml = 0

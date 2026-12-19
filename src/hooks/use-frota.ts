@@ -186,8 +186,9 @@ export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string
         kmPorCavalo.set(t.caminhao_id, (kmPorCavalo.get(t.caminhao_id) ?? 0) + km)
         litrosPorCavalo.set(t.caminhao_id, (litrosPorCavalo.get(t.caminhao_id) ?? 0) + litros)
       }
+      // REGRA DE INTEGRIDADE: só lançamentos CONFERIDOS somam nos totais
       for (const l of livroData ?? []) {
-        if (l.situacao === 'cancelado' || !l.caminhao_id) continue
+        if (l.situacao !== 'conferido' || !l.caminhao_id) continue
         const valor = Number(l.valor) || 0
         custoTotal += valor
         custoPorCavalo.set(l.caminhao_id, (custoPorCavalo.get(l.caminhao_id) ?? 0) + valor)

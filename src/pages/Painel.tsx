@@ -106,17 +106,18 @@ export default function Painel() {
     })
   }, [periodosAbertos, adiantamentos, diariasDias, despesas, diesel, arla, viagens, veiculos])
 
-  // Total de Litros de Diesel do Mês
+  // Total de Litros de Diesel do Mês — REGRA DE INTEGRIDADE:
+  // acumulado só soma abastecimentos CONFERIDOS (nunca pendentes nem cancelados)
   const volumeTotalDieselMes = useMemo(() => {
     return diesel
-      .filter((d) => d.situacao !== 'cancelado')
+      .filter((d) => d.situacao === 'conferido')
       .reduce((sum, d) => sum + Number(d.litros || 0), 0)
   }, [diesel])
 
   // 9. Destaques (faixa de alertas específicos solicitados na seção 9):
-  // 1. Combustível pago pelo motorista
+  // 1. Combustível pago pelo motorista (somente conferidos)
   const combustivelPagoMotorista = useMemo(() => {
-    return diesel.filter((d) => d.pago_por === 'motorista' && d.situacao !== 'cancelado')
+    return diesel.filter((d) => d.pago_por === 'motorista' && d.situacao === 'conferido')
   }, [diesel])
 
   // 2. Lançamentos sem foto

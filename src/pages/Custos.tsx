@@ -41,7 +41,9 @@ export default function Custos() {
     [lancamentos, caminhaoId, motoristaId, origem, categoria],
   )
 
-  const total = linhas.reduce((s, l) => s + l.valor, 0)
+  // REGRA DE INTEGRIDADE: o total só soma lançamentos CONFERIDOS
+  // (a tabela continua listando pendentes e cancelados, com a situação visível)
+  const total = linhas.filter((l) => l.situacao === 'conferido').reduce((s, l) => s + l.valor, 0)
 
   const exportarCsv = () => {
     const cabecalho = [
