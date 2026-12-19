@@ -394,6 +394,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
 
+      // Regra 3: um reboque (01 ou 02) não pode estar em dois períodos abertos ao
+      // mesmo tempo — ele compõe um único conjunto por vez
+      const reboqueDuplicado = [dados.reboque01_placa, dados.reboque02_placa].filter(Boolean)
+      const abertos = state.periodos.filter((p) => p.status === 'aberto')
+      for (const placa of reboqueDuplicado) {
+        const conflito = abertos.find(
+          (p) =>
+            p.reboque01_placa === placa || p.reboque02_placa === placa || p.cavalo_placa === placa,
+        )
+        if (conflito) {
+          return {
+            ok: false,
+            erro: `O reboque ${placa} já está no período aberto #${conflito.prestacao_numero} (cavalo ${conflito.cavalo_placa}). Um reboque não pode estar em dois períodos abertos ao mesmo tempo.`,
+          }
+        }
+      }
+
       const novoPeriodoId = `per_${Date.now()}`
       const novoSequencial =
         Math.max(1000, ...state.periodos.map((p) => p.prestacao_numero || 1000)) + 1

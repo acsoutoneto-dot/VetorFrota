@@ -85,6 +85,10 @@ export default function Periodos() {
       toast.error('Selecione um motorista válido.')
       return
     }
+    if (reboque01Placa && reboque01Placa === reboque02Placa) {
+      toast.error('Reboque 01 e Reboque 02 não podem ser o mesmo veículo.')
+      return
+    }
 
     const res = abrirPeriodo({
       motorista_id: mot.id,
