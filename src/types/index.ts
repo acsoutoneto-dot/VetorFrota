@@ -41,6 +41,7 @@ export interface Veiculo {
   tolerancia_percentual?: number // cavalo ex: 5%
   limite_tempo_carga_horas?: number // cavalo ex: 4 horas
   limite_tempo_descarga_horas?: number // cavalo ex: 4 horas
+  sem_telemetria?: boolean // marcado = não dispara o alerta "sem dados" do motor de exceções
   ativo: boolean
 }
 

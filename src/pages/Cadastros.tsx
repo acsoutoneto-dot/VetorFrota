@@ -36,6 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Checkbox } from '@/components/ui/checkbox'
 import { formatarMoeda } from '@/lib/calculos'
 import { toast } from 'sonner'
 
@@ -73,6 +74,7 @@ export default function Cadastros() {
   const [novoVeicTol, setNovoVeicTol] = useState('5.0')
   const [novoVeicLimCarga, setNovoVeicLimCarga] = useState('3.5')
   const [novoVeicLimDescarga, setNovoVeicLimDescarga] = useState('4.0')
+  const [novoVeicSemTelemetria, setNovoVeicSemTelemetria] = useState(false)
 
   const [modalDiariaAberto, setModalDiariaAberto] = useState(false)
   const [novaDiariaNome, setNovaDiariaNome] = useState('')
@@ -176,6 +178,7 @@ export default function Cadastros() {
                         novoVeicTipo === 'cavalo' ? Number(novoVeicLimCarga) : undefined,
                       limite_tempo_descarga_horas:
                         novoVeicTipo === 'cavalo' ? Number(novoVeicLimDescarga) : undefined,
+                      sem_telemetria: novoVeicTipo === 'cavalo' ? novoVeicSemTelemetria : undefined,
                       ativo: true,
                     })
                     toast.success('Veículo cadastrado com sucesso!')
@@ -295,6 +298,29 @@ export default function Cadastros() {
                     </div>
                   )}
 
+                  {novoVeicTipo === 'cavalo' && (
+                    <div className="flex items-start gap-2">
+                      <Checkbox
+                        id="veic-sem-telemetria"
+                        checked={novoVeicSemTelemetria}
+                        onCheckedChange={(c) => setNovoVeicSemTelemetria(c === true)}
+                        className="mt-0.5"
+                      />
+                      <div className="space-y-0.5">
+                        <Label
+                          htmlFor="veic-sem-telemetria"
+                          className="text-xs font-medium leading-none"
+                        >
+                          Sem telemetria
+                        </Label>
+                        <p className="text-[11px] text-slate-500">
+                          Marque quando o veículo não tiver rastreador: ele deixa de disparar o
+                          alerta de falta de dados do motor de exceções.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
                   <DialogFooter>
                     <Button
                       type="submit"
@@ -352,6 +378,18 @@ export default function Cadastros() {
                         <span>Limite de descarga:</span>
                         <span className="font-bold text-emerald-700">
                           {v.limite_tempo_descarga_horas} horas
+                        </span>
+                      </div>
+                      <div className="flex justify-between py-0.5 border-b border-slate-100">
+                        <span>Telemetria:</span>
+                        <span
+                          className={
+                            v.sem_telemetria
+                              ? 'font-bold text-amber-700'
+                              : 'font-bold text-emerald-700'
+                          }
+                        >
+                          {v.sem_telemetria ? 'Sem telemetria' : 'Com telemetria'}
                         </span>
                       </div>
                     </>
