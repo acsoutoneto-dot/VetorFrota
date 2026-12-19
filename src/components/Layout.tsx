@@ -21,7 +21,7 @@ import {
 import { supabase } from '@/lib/supabase/client'
 import { usePapel } from '@/hooks/use-papel'
 import { CORES } from '@/lib/visual'
-import logoVetorFrota from '@/assets/logo-1-assinatura-horizontal-claro-91e1e.png'
+import logoVetorFrota from '@/assets/logo-1-assinatura-horizontal-grafite-5e357.png'
 
 const NAV = [
   { to: '/inicio', rotulo: 'Início', icone: Home, soEquipe: false },
@@ -131,17 +131,15 @@ export default function Layout() {
             className="flex items-center rounded-lg p-1 focus-visible:outline-none focus-visible:ring-2"
             style={{ ['--tw-ring-color' as string]: '#fff' }}
           >
-            {/* Versão clara do logo (texto preto) sobre um chip branco — no
-                grafite puro ela não seria legível; a versão própria para fundo
-                escuro não chegou nos anexos. */}
-            <span
-              className="inline-flex items-center rounded-lg px-2 py-1.5"
-              style={{ background: CORES.branco }}
-              aria-hidden="true"
-            >
-              <img src={logoVetorFrota} alt="" width={1200} height={360} className="h-6 w-auto" />
-            </span>
-            <span className="sr-only">VetorFrota — Gestão de frota</span>
+            {/* Versão própria para fundo escuro (texto branco), direto no grafite —
+                sem chip provisório. */}
+            <img
+              src={logoVetorFrota}
+              alt="VetorFrota — Gestão de frota"
+              width={1200}
+              height={360}
+              className="h-7 w-auto"
+            />
           </NavLink>
         </div>
         <button

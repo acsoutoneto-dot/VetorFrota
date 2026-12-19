@@ -9,6 +9,11 @@ import { Acao } from '@/components/ui/vetorfrota'
 import { CORES } from '@/lib/visual'
 import logoVetorFrota from '@/assets/logo-1-assinatura-horizontal-claro-91e1e.png'
 
+// Campos do login: fundo oliva claro e borda oliva quando focados.
+// O estilo de autofill fica em main.css (input:-webkit-autofill).
+const CAMPO_CLASSE =
+  'campo-login min-h-[44px] w-full rounded-lg border px-3 text-sm focus-visible:outline-none focus-visible:ring-2'
+
 export default function TelaLogin() {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
@@ -53,6 +58,7 @@ export default function TelaLogin() {
       style={{ background: CORES.fundo, color: CORES.texto }}
     >
       <div className="w-full max-w-sm">
+        {/* Logo direto sobre o fundo da página — sem caixa branca */}
         <img
           src={logoVetorFrota}
           alt="VetorFrota — Gestão de frota"
@@ -61,7 +67,10 @@ export default function TelaLogin() {
           className="h-14 w-auto mb-6"
         />
 
-        <div className="rounded-xl border bg-white p-6" style={{ borderColor: CORES.borda }}>
+        <div
+          className="rounded-xl border p-6"
+          style={{ borderColor: CORES.borda, background: CORES.fundo }}
+        >
           <h1 className="text-xl font-bold mb-1">Acessar o sistema</h1>
           <p className="text-sm mb-5" style={{ color: CORES.textoSecundario }}>
             Use o e-mail e a senha que você recebeu.
@@ -79,9 +88,9 @@ export default function TelaLogin() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="min-h-[44px] w-full rounded-lg border bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2"
+                className="vf-input min-h-[44px] w-full rounded-lg border px-3 text-sm focus-visible:outline-none focus-visible:ring-2"
                 style={{ borderColor: CORES.borda, ['--tw-ring-color' as string]: CORES.oliva }}
-              />
+              />{' '}
             </div>
             <div>
               <label htmlFor="senha" className="block text-sm font-medium mb-1">
@@ -94,9 +103,9 @@ export default function TelaLogin() {
                 required
                 value={senha}
                 onChange={(e) => setSenha(e.target.value)}
-                className="min-h-[44px] w-full rounded-lg border bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2"
+                className="vf-input min-h-[44px] w-full rounded-lg border px-3 text-sm focus-visible:outline-none focus-visible:ring-2"
                 style={{ borderColor: CORES.borda, ['--tw-ring-color' as string]: CORES.oliva }}
-              />
+              />{' '}
             </div>
 
             {erro && (
