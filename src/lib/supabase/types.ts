@@ -712,6 +712,74 @@ export type Database = {
           },
         ]
       }
+      documento: {
+        Row: {
+          arquivo: string | null
+          atualizado_em: string
+          caminhao_id: string | null
+          criado_em: string
+          empresa_id: string
+          id: string
+          motorista_id: string | null
+          numero: string | null
+          observacao: string | null
+          status: Database['public']['Enums']['status_documento']
+          tipo: Database['public']['Enums']['tipo_documento']
+          vencimento: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          arquivo?: string | null
+          atualizado_em?: string
+          caminhao_id?: string | null
+          criado_em?: string
+          empresa_id: string
+          id?: string
+          motorista_id?: string | null
+          numero?: string | null
+          observacao?: string | null
+          status?: Database['public']['Enums']['status_documento']
+          tipo: Database['public']['Enums']['tipo_documento']
+          vencimento?: string | null
+        }
+        Update: {
+          arquivo?: string | null
+          atualizado_em?: string
+          caminhao_id?: string | null
+          criado_em?: string
+          empresa_id?: string
+          id?: string
+          motorista_id?: string | null
+          numero?: string | null
+          observacao?: string | null
+          status?: Database['public']['Enums']['status_documento']
+          tipo?: Database['public']['Enums']['tipo_documento']
+          vencimento?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'documento_caminhao_id_fkey'
+            columns: ['caminhao_id']
+            isOneToOne: false
+            referencedRelation: 'caminhao'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'documento_empresa_id_fkey'
+            columns: ['empresa_id']
+            isOneToOne: false
+            referencedRelation: 'empresa'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'documento_motorista_id_fkey'
+            columns: ['motorista_id']
+            isOneToOne: false
+            referencedRelation: 'motorista'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       empresa: {
         Row: {
           ativo: boolean
@@ -1371,6 +1439,80 @@ export type Database = {
           },
         ]
       }
+      multa: {
+        Row: {
+          arquivo: string | null
+          atualizado_em: string
+          caminhao_id: string | null
+          criado_em: string
+          data_hora: string
+          empresa_id: string
+          id: string
+          infracao: string
+          local: string | null
+          motorista_id: string | null
+          observacao: string | null
+          prazo_indicacao: string | null
+          status: Database['public']['Enums']['status_multa']
+          valor: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          arquivo?: string | null
+          atualizado_em?: string
+          caminhao_id?: string | null
+          criado_em?: string
+          data_hora: string
+          empresa_id: string
+          id?: string
+          infracao: string
+          local?: string | null
+          motorista_id?: string | null
+          observacao?: string | null
+          prazo_indicacao?: string | null
+          status?: Database['public']['Enums']['status_multa']
+          valor?: number | null
+        }
+        Update: {
+          arquivo?: string | null
+          atualizado_em?: string
+          caminhao_id?: string | null
+          criado_em?: string
+          data_hora?: string
+          empresa_id?: string
+          id?: string
+          infracao?: string
+          local?: string | null
+          motorista_id?: string | null
+          observacao?: string | null
+          prazo_indicacao?: string | null
+          status?: Database['public']['Enums']['status_multa']
+          valor?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'multa_caminhao_id_fkey'
+            columns: ['caminhao_id']
+            isOneToOne: false
+            referencedRelation: 'caminhao'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'multa_empresa_id_fkey'
+            columns: ['empresa_id']
+            isOneToOne: false
+            referencedRelation: 'empresa'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'multa_motorista_id_fkey'
+            columns: ['motorista_id']
+            isOneToOne: false
+            referencedRelation: 'motorista'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       periodo_viagens: {
         Row: {
           atualizado_em: string
@@ -1937,7 +2079,63 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      motor_excecoes_documentos: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          acao_sugerida: string | null
+          agente: Database['public']['Enums']['tipo_agente']
+          atualizado_em: string
+          caminhao_id: string | null
+          criado_em: string
+          descricao: string
+          empresa_id: string
+          historico: NonNullable<Json>
+          id: string
+          impacto_mensal: number | null
+          motorista_id: string | null
+          prazo: string | null
+          resolucao: string | null
+          responsavel: string | null
+          status: Database['public']['Enums']['status_excecao']
+          tipo: Database['public']['Enums']['tipo_excecao']
+          titulo: string
+        }[]
+        SetofOptions: {
+          from: '*'
+          to: 'excecao'
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       motor_excecoes_marcha_lenta: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          acao_sugerida: string | null
+          agente: Database['public']['Enums']['tipo_agente']
+          atualizado_em: string
+          caminhao_id: string | null
+          criado_em: string
+          descricao: string
+          empresa_id: string
+          historico: NonNullable<Json>
+          id: string
+          impacto_mensal: number | null
+          motorista_id: string | null
+          prazo: string | null
+          resolucao: string | null
+          responsavel: string | null
+          status: Database['public']['Enums']['status_excecao']
+          tipo: Database['public']['Enums']['tipo_excecao']
+          titulo: string
+        }[]
+        SetofOptions: {
+          from: '*'
+          to: 'excecao'
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      motor_excecoes_multas: {
         Args: Record<PropertyKey, never>
         Returns: {
           acao_sugerida: string | null
@@ -2025,6 +2223,7 @@ export type Database = {
       perfil_usuario_app: 'gestor' | 'conferente' | 'motorista' | 'equipe_vetorfrota'
       situacao_custo: 'a_conferir' | 'conferido' | 'cancelado'
       situacao_lancamento: 'a_conferir' | 'conferido' | 'cancelado'
+      status_documento: 'vigente' | 'vencendo' | 'vencido' | 'renovado'
       status_excecao:
         | 'aberta'
         | 'com_a_equipe'
@@ -2033,11 +2232,24 @@ export type Database = {
         | 'descartada'
       status_fechamento: 'rascunho' | 'validado' | 'enviado'
       status_item_checklist: 'conforme' | 'nao_conforme' | 'ausente' | 'nao_verificado'
+      status_multa: 'aguardando_indicacao' | 'indicada' | 'paga' | 'recorrida' | 'arquivada'
       status_periodo: 'aberto' | 'em_conferencia' | 'fechado'
       status_pneu: 'em_uso' | 'estoque' | 'recapagem' | 'descartado'
       status_veiculo: 'ativo' | 'parado' | 'vendido'
       tipo_agente: 'motorista' | 'patio' | 'telemetria' | 'administrativo' | 'fechamento'
       tipo_checklist: 'entrada' | 'saida'
+      tipo_documento:
+        | 'crlv'
+        | 'licenciamento'
+        | 'ipva'
+        | 'seguro'
+        | 'rntrc_antt'
+        | 'aet'
+        | 'inspecao_tanque'
+        | 'ficha_emergencia'
+        | 'tacografo'
+        | 'mopp'
+        | 'cnh'
       tipo_excecao:
         | 'consumo'
         | 'abastecimento'
@@ -2200,14 +2412,29 @@ export const Constants = {
       perfil_usuario_app: ['gestor', 'conferente', 'motorista', 'equipe_vetorfrota'],
       situacao_custo: ['a_conferir', 'conferido', 'cancelado'],
       situacao_lancamento: ['a_conferir', 'conferido', 'cancelado'],
+      status_documento: ['vigente', 'vencendo', 'vencido', 'renovado'],
       status_excecao: ['aberta', 'com_a_equipe', 'aguardando_o_cliente', 'resolvida', 'descartada'],
       status_fechamento: ['rascunho', 'validado', 'enviado'],
       status_item_checklist: ['conforme', 'nao_conforme', 'ausente', 'nao_verificado'],
+      status_multa: ['aguardando_indicacao', 'indicada', 'paga', 'recorrida', 'arquivada'],
       status_periodo: ['aberto', 'em_conferencia', 'fechado'],
       status_pneu: ['em_uso', 'estoque', 'recapagem', 'descartado'],
       status_veiculo: ['ativo', 'parado', 'vendido'],
       tipo_agente: ['motorista', 'patio', 'telemetria', 'administrativo', 'fechamento'],
       tipo_checklist: ['entrada', 'saida'],
+      tipo_documento: [
+        'crlv',
+        'licenciamento',
+        'ipva',
+        'seguro',
+        'rntrc_antt',
+        'aet',
+        'inspecao_tanque',
+        'ficha_emergencia',
+        'tacografo',
+        'mopp',
+        'cnh',
+      ],
       tipo_excecao: [
         'consumo',
         'abastecimento',
