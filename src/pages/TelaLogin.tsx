@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase/client'
 import { Acao } from '@/components/ui/vetorfrota'
 import { CORES } from '@/lib/visual'
+import logoVetorFrota from '@/assets/logo-1-assinatura-horizontal-claro-91e1e.png'
 
 export default function TelaLogin() {
   const navigate = useNavigate()
@@ -52,21 +53,13 @@ export default function TelaLogin() {
       style={{ background: CORES.fundo, color: CORES.texto }}
     >
       <div className="w-full max-w-sm">
-        <div className="flex items-center gap-2.5 mb-6">
-          <div
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-black"
-            style={{ background: CORES.oliva }}
-            aria-hidden="true"
-          >
-            V
-          </div>
-          <div>
-            <div className="text-lg font-bold">VetorFrota</div>
-            <div className="text-sm" style={{ color: CORES.textoSecundario }}>
-              Gestão de frota
-            </div>
-          </div>
-        </div>
+        <img
+          src={logoVetorFrota}
+          alt="VetorFrota — Gestão de frota"
+          width={1200}
+          height={360}
+          className="h-14 w-auto mb-6"
+        />
 
         <div className="rounded-xl border bg-white p-6" style={{ borderColor: CORES.borda }}>
           <h1 className="text-xl font-bold mb-1">Acessar o sistema</h1>

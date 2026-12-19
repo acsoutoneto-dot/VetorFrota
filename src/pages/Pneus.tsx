@@ -26,6 +26,7 @@ type Pneu = {
   posicao_atual: string | null
   km_atual: number | null
   marca: string | null
+  sulco_mm: number | null
   data_ultima_movimentacao: string | null
   status: string
 }
@@ -64,6 +65,7 @@ export default function Pneus() {
   const [posicao, setPosicao] = useState('')
   const [marca, setMarca] = useState('')
   const [kmAtual, setKmAtual] = useState('')
+  const [sulcoMm, setSulcoMm] = useState('')
   const [dataInstalacao, setDataInstalacao] = useState('')
   const [salvando, setSalvando] = useState(false)
 
@@ -73,7 +75,7 @@ export default function Pneus() {
       const { data: pneus, error } = await supabase
         .from('pneu')
         .select(
-          'id, numero_fogo, veiculo_placa, posicao_atual, km_atual, marca, data_ultima_movimentacao, status',
+          'id, numero_fogo, veiculo_placa, posicao_atual, km_atual, marca, sulco_mm, data_ultima_movimentacao, status',
         )
         .order('numero_fogo')
       if (error) throw error
@@ -119,6 +121,7 @@ export default function Pneus() {
         posicao_atual: posicao || null,
         km_atual: kmAtual ? Number(kmAtual.replace('.', '').replace(',', '.')) : null,
         marca: marca.trim() || null,
+        sulco_mm: sulcoMm ? Number(sulcoMm.replace(',', '.')) : null,
         data_ultima_movimentacao: dataInstalacao || null,
         status: 'em_uso',
       })
@@ -139,6 +142,7 @@ export default function Pneus() {
         setPosicao('')
         setMarca('')
         setKmAtual('')
+        setSulcoMm('')
         setDataInstalacao('')
         carregar()
       }
@@ -245,6 +249,19 @@ export default function Pneus() {
             />
           </div>
           <div className="space-y-1.5">
+            <Label htmlFor="sulco-mm">Sulco (mm)</Label>
+            <Input
+              id="sulco-mm"
+              value={sulcoMm}
+              onChange={(e) => setSulcoMm(e.target.value)}
+              inputMode="decimal"
+              placeholder="Ex.: 12,5"
+              className="bg-white"
+              style={{ borderColor: CORES.borda }}
+              autoComplete="off"
+            />
+          </div>
+          <div className="space-y-1.5">
             <Label htmlFor="data-inst">Data da última movimentação</Label>
             <Input
               id="data-inst"
@@ -299,6 +316,9 @@ export default function Pneus() {
                       Marca
                     </th>
                     <th scope="col" className="px-4 py-3 font-semibold">
+                      Sulco (mm)
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-semibold">
                       KM atual
                     </th>
                     <th scope="col" className="px-4 py-3 font-semibold">
@@ -322,6 +342,9 @@ export default function Pneus() {
                       <td className="px-4 py-3 whitespace-nowrap">{p.veiculo_placa ?? '—'}</td>
                       <td className="px-4 py-3">{p.posicao_atual ?? '—'}</td>
                       <td className="px-4 py-3">{p.marca ?? '—'}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {p.sulco_mm != null ? p.sulco_mm.toLocaleString('pt-BR') : '—'}
+                      </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         {p.km_atual != null ? `${p.km_atual.toLocaleString('pt-BR')} km` : '—'}
                       </td>

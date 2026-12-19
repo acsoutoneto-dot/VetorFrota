@@ -1478,6 +1478,7 @@ export type Database = {
           posicao_atual: string | null
           situacao: Database['public']['Enums']['situacao_lancamento']
           status: Database['public']['Enums']['status_pneu']
+          sulco_mm: number | null
           veiculo_id: string | null
           veiculo_placa: string | null
         }
@@ -1494,6 +1495,7 @@ export type Database = {
           posicao_atual?: string | null
           situacao?: Database['public']['Enums']['situacao_lancamento']
           status?: Database['public']['Enums']['status_pneu']
+          sulco_mm?: number | null
           veiculo_id?: string | null
           veiculo_placa?: string | null
         }
@@ -1509,6 +1511,7 @@ export type Database = {
           posicao_atual?: string | null
           situacao?: Database['public']['Enums']['situacao_lancamento']
           status?: Database['public']['Enums']['status_pneu']
+          sulco_mm?: number | null
           veiculo_id?: string | null
           veiculo_placa?: string | null
         }
