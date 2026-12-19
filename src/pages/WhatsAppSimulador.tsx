@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react'
+import { CorrecaoLancamentoDialog, LancamentoParaCorrecao } from './CorrecaoLancamentoDialog'
 import {
   Send,
   Mic,
@@ -58,6 +59,7 @@ export default function WhatsAppSimulador() {
     atualizarHorarioViagem,
     adicionarMovimentacaoPneu,
     salvarChecklist,
+    corrigirEConfirmarLancamento,
     mensagensWhatsApp,
     adicionarMensagemWhatsApp,
     usuarioAtual,
@@ -80,6 +82,12 @@ export default function WhatsAppSimulador() {
   const [fluxoAtivo, setFluxoAtivo] = useState<string | null>(null)
   const [etapaFluxo, setEtapaFluxo] = useState<number>(0)
   const [dadosRascunho, setDadosRascunho] = useState<Record<string, unknown>>({})
+
+  // Último lançamento lido da foto, alvo do botão "Corrigir" (diálogo próprio)
+  const ultimoLancamentoRef = useRef<LancamentoParaCorrecao | null>(null)
+  const [lancamentoParaCorrigir, setLancamentoParaCorrigir] =
+    useState<LancamentoParaCorrecao | null>(null)
+  const [dialogoCorrecaoAberto, setDialogoCorrecaoAberto] = useState(false)
 
   const mensagensFimRef = useRef<HTMLDivElement>(null)
 
@@ -541,6 +549,24 @@ export default function WhatsAppSimulador() {
           break
         }
 
+        case 'Corrigir': {
+          // Conecta o diálogo de correção ao último lançamento lido da foto
+          const alvo = ultimoLancamentoRef.current
+          if (!alvo) {
+            adicionarMensagemWhatsApp({
+              periodo_id: periodoAberto?.id,
+              de: 'agente',
+              tipo: 'texto',
+              conteudo:
+                'Não há nenhum lançamento recente da foto para corrigir. Envie o comprovante primeiro.',
+            })
+            break
+          }
+          setLancamentoParaCorrigir(alvo)
+          setDialogoCorrecaoAberto(true)
+          break
+        }
+
         case 'Menu principal':
         default: {
           adicionarMensagemWhatsApp({
@@ -559,9 +585,22 @@ export default function WhatsAppSimulador() {
   // Leitura simulada de foto da nota / cupom fiscal
   const processarFotoAgente = (descricao: string, urlFoto: string) => {
     setTimeout(() => {
+      // Sem período aberto o lançamento é RECUSADO: nunca cai em outro período
+      // (não existe mais fallback para um id fixo tipo 'per_102').
+      if (!periodoAberto) {
+        adicionarMensagemWhatsApp({
+          de: 'agente',
+          tipo: 'botoes',
+          conteudo:
+            '⚠️ Não foi possível registrar: você não tem nenhuma prestação aberta. Toque em "Abrir período" antes de enviar o comprovante, para o lançamento entrar na prestação certa.',
+          opcoes_botoes: ['Abrir período', 'Menu principal'],
+        })
+        return
+      }
+
       if (descricao.toLowerCase().includes('diesel')) {
         adicionarDiesel({
-          periodo_id: periodoAberto?.id || 'per_102',
+          periodo_id: periodoAberto.id,
           data: new Date().toISOString().split('T')[0],
           posto_nome: 'Posto Cruzeiro da Mata (BR-101 Escada/PE)',
           km: 104620,
@@ -577,9 +616,19 @@ export default function WhatsAppSimulador() {
           criado_por: motoristaSeverino.nome,
         })
 
+        ultimoLancamentoRef.current = {
+          id: `dsl_${Date.now()}`,
+          tipo: 'diesel',
+          rotulo: 'Diesel S10 — Posto Cruzeiro da Mata, 350 L, R$ 2.065,00, KM 104.620',
+          litros: 350.0,
+          valor: 2065.0,
+          km: 104620,
+        }
+        setLancamentoParaCorrigir(ultimoLancamentoRef.current)
+
         // Resposta em áudio do agente (regra da seção 8)
         adicionarMensagemWhatsApp({
-          periodo_id: periodoAberto?.id,
+          periodo_id: periodoAberto.id,
           de: 'agente',
           tipo: 'audio',
           conteudo:
@@ -588,7 +637,7 @@ export default function WhatsAppSimulador() {
         })
       } else {
         adicionarDespesa({
-          periodo_id: periodoAberto?.id || 'per_102',
+          periodo_id: periodoAberto.id,
           data: new Date().toISOString().split('T')[0],
           categoria: 'Borracharia',
           descricao: 'Conserto de pneu e calibragem na rodovia',
@@ -598,8 +647,16 @@ export default function WhatsAppSimulador() {
           criado_por: motoristaSeverino.nome,
         })
 
+        ultimoLancamentoRef.current = {
+          id: `desp_${Date.now()}`,
+          tipo: 'despesa',
+          rotulo: 'Borracharia — R$ 85,00',
+          valor: 85.0,
+        }
+        setLancamentoParaCorrigir(ultimoLancamentoRef.current)
+
         adicionarMensagemWhatsApp({
-          periodo_id: periodoAberto?.id,
+          periodo_id: periodoAberto.id,
           de: 'agente',
           tipo: 'audio',
           conteudo:
@@ -824,6 +881,39 @@ export default function WhatsAppSimulador() {
           )}
         </div>
       </div>
+
+      {/* Diálogo de correção do último lançamento lido da foto (botão Corrigir) */}
+      <CorrecaoLancamentoDialog
+        aberto={dialogoCorrecaoAberto}
+        lancamento={lancamentoParaCorrigir}
+        onFechar={() => {
+          setDialogoCorrecaoAberto(false)
+          setLancamentoParaCorrigir(null)
+        }}
+        onConfirmar={(id, tipo, valores, diff) => {
+          // Acha o item REAL gravado no estado pelo id do tipo (o id gerado no
+          // envio da foto pode divergir por 1 ms do criado no contexto).
+          const lista = tipo === 'diesel' ? diesel : despesas
+          const item = [...lista]
+            .filter((x) => x.origem === 'lido_ia_foto' && x.periodo_id === periodoAberto?.id)
+            .sort((a, b) => (b.criado_em > a.criado_em ? 1 : -1))[0]
+
+          if (!item) {
+            toast.error('Lançamento não encontrado para corrigir.')
+            return
+          }
+
+          corrigirEConfirmarLancamento(tipo, item.id, valores, diff)
+          ultimoLancamentoRef.current = null
+
+          adicionarMensagemWhatsApp({
+            periodo_id: periodoAberto?.id,
+            de: 'agente',
+            tipo: 'texto',
+            conteudo: `Correção enviada para a fila de conferência do gestor (${diff}). Obrigado, Severino!`,
+          })
+        }}
+      />
     </div>
   )
 }
