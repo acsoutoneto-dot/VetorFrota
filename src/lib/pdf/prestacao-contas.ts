@@ -3,12 +3,12 @@
 // 4 horários de cada viagem, chave da nota, link do comprovante e campos de aceite.
 import type {
   PeriodoViagens,
-  Viagem,
+  ViagemCarga,
   AbastecimentoDiesel,
   AbastecimentoArla,
-  Despesa,
+  DespesaManutencao,
   Adiantamento,
-  DiaDiaria,
+  DiariaDia,
 } from '@/types'
 import {
   calcularAcertoPeriodo,
@@ -21,12 +21,12 @@ import {
 
 export interface DadosPrestacaoPDF {
   periodo: PeriodoViagens
-  viagens: Viagem[]
+  viagens: ViagemCarga[]
   diesel: AbastecimentoDiesel[]
   arla: AbastecimentoArla[]
-  despesas: Despesa[]
+  despesas: DespesaManutencao[]
   adiantamentos: Adiantamento[]
-  diarias: DiaDiaria[]
+  diarias: DiariaDia[]
   conferenteNome: string
 }
 
@@ -91,23 +91,23 @@ export function montarHtmlPrestacao(d: DadosPrestacaoPDF): string {
   const despesasRows = d.despesas
     .map(
       (dp) => `<tr>
-        <td>${esc(dataBR(dp.data))}</td>
-        <td>${esc(dp.categoria)}</td>
-        <td>${esc(dp.descricao)}</td>
-        <td>${esc(dp.comprovante_url ? `<a href="${esc(dp.comprovante_url)}">ver comprovante</a>` : '—')}</td>
-        <td class="num">${formatarMoeda(dp.valor)}</td>
-      </tr>`,
+      <td>${esc(dataBR(dp.data))}</td>
+      <td>${esc(dp.categoria)}</td>
+      <td>${esc(dp.descricao)}</td>
+      <td>${dp.foto_comprovante ? `<a href="${esc(dp.foto_comprovante)}">ver comprovante</a>` : '—'}</td>
+      <td class="num">${formatarMoeda(dp.valor)}</td>
+    </tr>`,
     )
     .join('')
 
   const adiantamentosRows = d.adiantamentos
     .map(
       (ad) => `<tr>
-        <td>${esc(dataBR(ad.data))}</td>
-        <td>${esc(ad.tipo)}</td>
-        <td>${esc(ad.comprovante_url ? `<a href="${esc(ad.comprovante_url)}">ver comprovante</a>` : '—')}</td>
-        <td class="num">${formatarMoeda(ad.valor)}</td>
-      </tr>`,
+       <td>${esc(dataBR(ad.data))}</td>
+       <td>${esc(ad.tipo)}</td>
+       <td>${ad.comprovante_url ? `<a href="${esc(ad.comprovante_url)}">ver comprovante</a>` : '—'}</td>
+       <td class="num">${formatarMoeda(ad.valor)}</td>
+     </tr>`,
     )
     .join('')
 
@@ -118,22 +118,22 @@ export function montarHtmlPrestacao(d: DadosPrestacaoPDF): string {
         <td>${esc(ab.posto_nome)}</td>
         <td class="num">${formatarNumeroBR(ab.km, 0)}</td>
         <td class="num">${formatarNumeroBR(ab.litros, 2)}</td>
-        <td class="num">${formatarMoeda(ab.preco_litro)}</td>
-        <td class="num">${formatarMoeda(ab.valor_total)}</td>
-        <td>${esc(ab.comprovante_url ? `<a href="${esc(ab.comprovante_url)}">ver comprovante</a>` : '—')}</td>
-      </tr>`,
+       <td class="num">${formatarMoeda(ab.preco_litro)}</td>
+       <td class="num">${formatarMoeda(ab.valor_total)}</td>
+       <td>${ab.foto_comprovante ? `<a href="${esc(ab.foto_comprovante)}">ver comprovante</a>` : '—'}</td>
+     </tr>`,
     )
     .join('')
 
   const arlaRows = d.arla
     .map(
       (ab) => `<tr>
-        <td>${esc(dataBR(ab.data))}</td>
-        <td>${esc(ab.posto_nome)}</td>
-        <td class="num">${formatarNumeroBR(ab.litros, 2)}</td>
-        <td class="num">${formatarMoeda(ab.valor_total)}</td>
-        <td>${esc(ab.comprovante_url ? `<a href="${esc(ab.comprovante_url)}">ver comprovante</a>` : '—')}</td>
-      </tr>`,
+      <td>${esc(dataBR(ab.data))}</td>
+      <td>${esc(ab.posto_nome)}</td>
+      <td class="num">${formatarNumeroBR(ab.litros, 2)}</td>
+      <td class="num">${formatarMoeda(ab.valor_total)}</td>
+      <td>${ab.foto_comprovante ? `<a href="${esc(ab.foto_comprovante)}">ver comprovante</a>` : '—'}</td>
+    </tr>`,
     )
     .join('')
 
@@ -153,10 +153,10 @@ export function montarHtmlPrestacao(d: DadosPrestacaoPDF): string {
         <td>${esc(horaBR(v.chegada_base_carregar))}</td>
         <td>${esc(horaBR(v.saida_base_carregado))}</td>
         <td>${esc(horaBR(v.chegada_destino_descarregar))}</td>
-        <td>${esc(horaBR(v.termino_descarregamento))}</td>
-        <td>${esc(tempos.tempo_carga_texto || '—')} / ${esc(tempos.tempo_descarga_texto || '—')}</td>
-        <td>${esc(v.comprovante_url ? `<a href="${esc(v.comprovante_url)}">ver</a>` : '—')}</td>
-      </tr>`
+       <td>${esc(horaBR(v.termino_descarregamento))}</td>
+       <td>${esc(tempos.tempo_carga_texto || '—')} / ${esc(tempos.tempo_descarga_texto || '—')}</td>
+       <td>${v.foto_comprovante ? `<a href="${esc(v.foto_comprovante)}">ver</a>` : '—'}</td>
+     </tr>`
     })
     .join('')
 

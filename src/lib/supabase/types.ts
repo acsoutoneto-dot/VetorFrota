@@ -328,6 +328,7 @@ export type Database = {
           motor: string | null
           motorista_principal_id: string | null
           placa: string
+          sem_telemetria: boolean
           status: Database['public']['Enums']['status_veiculo']
           tipo: Database['public']['Enums']['tipo_veiculo']
           tolerancia_percentual: number | null
@@ -353,6 +354,7 @@ export type Database = {
           motor?: string | null
           motorista_principal_id?: string | null
           placa: string
+          sem_telemetria?: boolean
           status?: Database['public']['Enums']['status_veiculo']
           tipo?: Database['public']['Enums']['tipo_veiculo']
           tolerancia_percentual?: number | null
@@ -377,6 +379,7 @@ export type Database = {
           motor?: string | null
           motorista_principal_id?: string | null
           placa?: string
+          sem_telemetria?: boolean
           status?: Database['public']['Enums']['status_veiculo']
           tipo?: Database['public']['Enums']['tipo_veiculo']
           tolerancia_percentual?: number | null
