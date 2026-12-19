@@ -14,6 +14,8 @@ import {
   Wallet,
   Shield,
 } from 'lucide-react'
+import { toast } from 'sonner'
+import { montarHtmlPrestacao, imprimirPrestacao } from '@/lib/pdf/prestacao-contas'
 import { useApp } from '@/context/AppContext'
 import {
   calcularAcertoPeriodo,
@@ -40,6 +42,7 @@ export default function RelatorioPrestacao() {
     diariasDias,
     veiculos,
     checklists,
+    usuarioAtual,
   } = useApp()
 
   // Período selecionado ou por padrão o período de teste 101
@@ -81,7 +84,19 @@ export default function RelatorioPrestacao() {
   }
 
   const handleImprimir = () => {
-    window.print()
+    // PDF na ordem dos blocos do formulário de papel da Transalcool + acréscimos
+    const html = montarHtmlPrestacao({
+      periodo,
+      viagens: viagensPeriodo,
+      diesel: dieselPeriodo,
+      arla: arlaPeriodo,
+      despesas: despesasPeriodo,
+      adiantamentos: adiantamentosPeriodo,
+      diarias: diariasPeriodo,
+      conferenteNome: usuarioAtual?.nome ?? 'Conferente',
+    })
+    const ok = imprimirPrestacao(html)
+    if (!ok) toast.error('Permita o pop-up para gerar o PDF da prestação de contas.')
   }
 
   return (
@@ -108,7 +123,7 @@ export default function RelatorioPrestacao() {
           <Button
             size="sm"
             onClick={handleImprimir}
-            className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs"
+            className="bg-[#5B6B3A] hover:bg-[#4d5c30] text-white font-bold text-xs"
           >
             <Printer className="w-4 h-4 mr-1.5" />
             Imprimir / Salvar como PDF
