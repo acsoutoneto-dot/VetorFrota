@@ -55,6 +55,7 @@ import {
   VIAGENS_ABERTO_DEMO,
   MOVIMENTACOES_PNEU_DEMO,
   CHECKLIST_SAIDA_ANTERIOR_DEMO,
+  CHECKLIST_ENTRADA_TESTE_DEMO,
   CHECKLIST_ENTRADA_NOVO_DEMO,
   MENSAGENS_WHATSAPP_DEMO,
 } from '@/lib/dados-demo'
@@ -201,7 +202,11 @@ function getEstadoInicial(): AppState {
     adiantamentos: [...ADIANTAMENTOS_TESTE_DEMO, ...ADIANTAMENTOS_ABERTO_DEMO],
     diariasDias: diariasMap,
     movimentacoesPneu: [...MOVIMENTACOES_PNEU_DEMO],
-    checklists: [CHECKLIST_SAIDA_ANTERIOR_DEMO, CHECKLIST_ENTRADA_NOVO_DEMO],
+    checklists: [
+      CHECKLIST_SAIDA_ANTERIOR_DEMO,
+      CHECKLIST_ENTRADA_TESTE_DEMO,
+      CHECKLIST_ENTRADA_NOVO_DEMO,
+    ],
     mensagensWhatsApp: [...MENSAGENS_WHATSAPP_DEMO],
     auditoria: [],
     modoDemonstracao: true,

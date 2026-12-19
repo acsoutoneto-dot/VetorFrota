@@ -42,6 +42,7 @@ export default function RelatorioPrestacao() {
     diariasDias,
     veiculos,
     checklists,
+    movimentacoesPneu,
     usuarioAtual,
   } = useApp()
 
@@ -93,6 +94,7 @@ export default function RelatorioPrestacao() {
       despesas: despesasPeriodo,
       adiantamentos: adiantamentosPeriodo,
       diarias: diariasPeriodo,
+      movimentacoesPneu: movimentacoesPneu.filter((m) => m.periodo_id === periodo?.id),
       conferenteNome: usuarioAtual?.nome ?? 'Conferente',
     })
     const ok = imprimirPrestacao(html)

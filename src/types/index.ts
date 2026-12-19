@@ -158,6 +158,7 @@ export interface ViagemCarga {
   periodo_id: string
   data: string
   numero_nf: string
+  chave_acesso_nfe?: string
   empresa_remetente: string
   empresa_destinataria: string
   produto: string

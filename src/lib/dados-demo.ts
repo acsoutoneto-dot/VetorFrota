@@ -355,6 +355,8 @@ export const PERIODO_TESTE_DEMO: PeriodoViagens = {
   observacoes_reboque02: 'Válvula de fundo com lacre Transalcool #4412.',
   saldo_anterior: 50.0,
   status: 'em_conferencia',
+  checklist_saida_id: 'chk_sai_ant_101',
+  checklist_entrada_id: 'chk_ent_101',
   criado_em: '2025-02-10T07:00:00-03:00',
   atualizado_em: '2025-02-18T18:30:00-03:00',
 }
@@ -612,6 +614,7 @@ export const VIAGENS_TESTE_DEMO: ViagemCarga[] = [
     numero_nf: '000.124.890',
     empresa_remetente: 'Destilaria São José S/A (Pombos/PE)',
     empresa_destinataria: 'Distribuidora Shell Brasil (Candeias/BA)',
+    chave_acesso_nfe: '29250212345678000190550010000142341998765432',
     produto: 'Álcool Etílico Anidro Combustível (AEAC)',
     quantidade: 45000,
     unidade: 'L',
@@ -635,6 +638,7 @@ export const VIAGENS_TESTE_DEMO: ViagemCarga[] = [
     numero_nf: '000.088.312',
     empresa_remetente: 'Usina Coruripe Açúcar e Álcool',
     empresa_destinataria: 'Ipiranga Produtos de Petróleo (Betim/MG)',
+    chave_acesso_nfe: '31250298765432000110650020000987121234567890',
     produto: 'Álcool Etílico Hidratado Carburante (AEHC)',
     quantidade: 44800,
     unidade: 'L',
@@ -832,6 +836,43 @@ export const CHECKLIST_SAIDA_ANTERIOR_DEMO: ChecklistRegistro = {
       status: 'conforme',
       tipo_veiculo: 'cavalo',
       foto_url: 'https://img.usecurling.com/p/600/400?q=fire+extinguisher',
+    },
+  ],
+}
+
+export const CHECKLIST_ENTRADA_TESTE_DEMO: ChecklistRegistro = {
+  id: 'chk_ent_101',
+  empresa_id: EMPRESA_DEMO.id,
+  periodo_id: 'per_101',
+  tipo: 'entrada',
+  veiculo_placa: 'PEA-7A89',
+  data_hora: '2025-02-18T18:20:00-03:00',
+  motorista_id: 'mot_01',
+  motorista_nome: 'Severino Ramos dos Santos',
+  itens: [
+    {
+      item_config_id: 'chk_cfg_01',
+      nome: 'Estepe do Cavalo (pressão e borracha)',
+      status: 'conforme',
+      tipo_veiculo: 'cavalo',
+    },
+    {
+      item_config_id: 'chk_cfg_02',
+      nome: 'Macaco hidráulico e chave de roda',
+      status: 'conforme',
+      tipo_veiculo: 'cavalo',
+    },
+    {
+      item_config_id: 'chk_cfg_03',
+      nome: 'Triângulo de sinalização (2 unidades)',
+      status: 'conforme',
+      tipo_veiculo: 'cavalo',
+    },
+    {
+      item_config_id: 'chk_cfg_04',
+      nome: 'Extintor de incêndio ABC (lacre e carga)',
+      status: 'conforme',
+      tipo_veiculo: 'cavalo',
     },
   ],
 }

@@ -176,7 +176,7 @@ export function montarHtmlPrestacao(d: DadosPrestacaoPDF): string {
       return `<tr>
         <td>${esc(dataBR(v.data))}</td>
         <td>${esc(v.numero_nf)}</td>
-        <td class="chave">—</td>
+        <td class="chave">${esc(v.chave_acesso_nfe || '—')}</td>
         <td>${esc(v.empresa_remetente)}</td>
         <td>${esc(v.empresa_destinataria)}</td>
         <td>${esc(v.produto)}</td>
