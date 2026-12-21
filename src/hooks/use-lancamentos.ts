@@ -6,12 +6,14 @@
 import { supabase } from '@/lib/supabase/client'
 import { mensagemErroSupabase } from '@/hooks/use-periodos'
 import { origemAppParaFonte } from '@/lib/supabase/mappers'
+import type { Database } from '@/lib/supabase/types'
 
 interface ContextoLancamento {
   periodoId: string
   empresaId: string
   cavaloPlaca?: string
   nomeUsuario: string
+  motoristaNome?: string
 }
 
 type Resultado = { ok: boolean; erro?: string }
@@ -22,6 +24,8 @@ type Tabela =
   | 'adiantamento'
   | 'diaria_dia'
   | 'viagem_carga'
+  | 'checklist_registro'
+  | 'movimentacao_pneu'
 
 export function useLancamentos(ctx: ContextoLancamento, aoCriar: () => void | Promise<void>) {
   const base = {
@@ -128,5 +132,67 @@ export function useLancamentos(ctx: ContextoLancamento, aoCriar: () => void | Pr
     )
   }
 
-  return { criarDiesel, criarArla, criarDespesa, criarAdiantamento, criarDiaria, criarViagem }
+  function criarChecklist(dados: {
+    tipo: 'entrada' | 'saida'
+    // Mesmo formato que a tela de exibição espera (ItemChecklistPreenchido[] em src/types):
+    // { item_config_id, nome, status: 'conforme'|'ausente'|'desconforme', observacao?, tipo_veiculo }
+    itens: unknown[]
+  }) {
+    return inserir(
+      'checklist_registro',
+      {
+        empresa_id: ctx.empresaId,
+        periodo_id: ctx.periodoId,
+        veiculo_placa: ctx.cavaloPlaca ?? '',
+        motorista_nome: ctx.motoristaNome ?? null,
+        tipo: dados.tipo,
+        itens: dados.itens,
+        // A comparação automática com o checklist anterior (divergências) ainda não existe —
+        // fica null até construirmos essa lógica.
+        divergencias_detectadas: null,
+      },
+      'Não foi possível salvar o checklist.',
+    )
+  }
+
+  function criarMovimentacaoPneu(dados: {
+    data: string
+    numero_fogo: string
+    motivo: Database['public']['Enums']['tipo_mov_pneu']
+    posicao_anterior?: string
+    posicao_atual?: string
+    placa_anterior?: string
+    placa_atual?: string
+    km_no_momento?: number
+    observacao?: string
+  }) {
+    return inserir(
+      'movimentacao_pneu',
+      { ...base, ...dados },
+      'Não foi possível lançar a movimentação do pneu.',
+    )
+  }
+
+  return {
+    criarDiesel,
+    criarArla,
+    criarDespesa,
+    criarAdiantamento,
+    criarDiaria,
+    criarViagem,
+    criarChecklist,
+    criarMovimentacaoPneu,
+  }
 }
+
+// Itens padrão do checklist de saída/entrada — lista fixa por simplicidade (fase 1).
+export const ITENS_CHECKLIST: { id: string; label: string }[] = [
+  { id: 'nivel_oleo', label: 'Nível de óleo do motor' },
+  { id: 'agua_radiador', label: 'Água do radiador' },
+  { id: 'pneus_calibragem', label: 'Calibragem dos pneus' },
+  { id: 'freios', label: 'Freios' },
+  { id: 'luzes', label: 'Luzes (faróis, setas, freio)' },
+  { id: 'extintor', label: 'Extintor de incêndio' },
+  { id: 'triangulo_macaco', label: 'Triângulo e macaco' },
+  { id: 'documentacao', label: 'Documentação do veículo (CRLV)' },
+]

@@ -47,6 +47,8 @@ import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { toast } from 'sonner'
 import { FormLancamentoDialog } from '@/components/periodos/FormLancamentoDialog'
+import { ITENS_CHECKLIST } from '@/hooks/use-lancamentos'
+import type { ItemChecklistPreenchido } from '@/types'
 
 export default function PeriodoDetalhe() {
   const { id } = useParams<{ id: string }>()
@@ -85,14 +87,23 @@ export default function PeriodoDetalhe() {
   const [modalReabrirAberto, setModalReabrirAberto] = useState(false)
   const [salvandoReabertura, setSalvandoReabertura] = useState(false)
 
-  // Lançamento manual (tarefa 2): diesel, ARLA, despesa, adiantamento, diária, viagem
-  const { criarDiesel, criarArla, criarDespesa, criarAdiantamento, criarDiaria, criarViagem } =
-    useLancamentos(
+  // Lançamento manual (tarefa 2): diesel, ARLA, despesa, adiantamento, diária, viagem, checklist, pneu
+  const {
+    criarDiesel,
+    criarArla,
+    criarDespesa,
+    criarAdiantamento,
+    criarDiaria,
+    criarViagem,
+    criarChecklist,
+    criarMovimentacaoPneu,
+  } = useLancamentos(
       {
         periodoId: id ?? '',
         empresaId: periodo?.empresa_id ?? '',
         cavaloPlaca: periodo?.cavalo_placa,
         nomeUsuario: nome ?? 'Usuário',
+        motoristaNome: periodo?.motorista_nome,
       },
       recarregar,
     )
@@ -1117,6 +1128,52 @@ export default function PeriodoDetalhe() {
 
         {/* 7. PNEUS */}
         <TabsContent value="pneus" className="space-y-3">
+          {periodoAberto && (
+            <div className="flex justify-end">
+              <FormLancamentoDialog
+                tituloBotao="Lançar Movimentação de Pneu"
+                tituloModal="Lançar Movimentação de Pneu"
+                corBotao="bg-slate-700 hover:bg-slate-800 text-white"
+                mensagemSucesso="Movimentação de pneu lançada! Vai para a fila de conferência."
+                campos={[
+                  { id: 'data', label: 'Data', tipo: 'data', obrigatorio: true, valorInicial: hoje },
+                  { id: 'numero_fogo', label: 'Número de Fogo do Pneu', obrigatorio: true },
+                  {
+                    id: 'motivo',
+                    label: 'Motivo',
+                    tipo: 'select',
+                    obrigatorio: true,
+                    opcoes: [
+                      { valor: 'furo', rotulo: 'Furo' },
+                      { valor: 'rodizio', rotulo: 'Rodízio' },
+                      { valor: 'estouro', rotulo: 'Estouro' },
+                      { valor: 'desgaste', rotulo: 'Desgaste' },
+                      { valor: 'outro', rotulo: 'Outro' },
+                    ],
+                  },
+                  { id: 'posicao_anterior', label: 'Posição Anterior (ex: Dianteiro Esq.)' },
+                  { id: 'posicao_atual', label: 'Posição Atual' },
+                  { id: 'placa_anterior', label: 'Placa Anterior (se trocou de veículo)' },
+                  { id: 'placa_atual', label: 'Placa Atual', valorInicial: cavalo?.placa ?? '' },
+                  { id: 'km_no_momento', label: 'KM no Momento', tipo: 'numero', passo: '1' },
+                  { id: 'observacao', label: 'Observação' },
+                ]}
+                onSalvar={(v) =>
+                  criarMovimentacaoPneu({
+                    data: v.data,
+                    numero_fogo: v.numero_fogo,
+                    motivo: v.motivo as 'furo' | 'rodizio' | 'estouro' | 'desgaste' | 'outro',
+                    posicao_anterior: v.posicao_anterior || undefined,
+                    posicao_atual: v.posicao_atual || undefined,
+                    placa_anterior: v.placa_anterior || undefined,
+                    placa_atual: v.placa_atual || undefined,
+                    km_no_momento: v.km_no_momento ? Number(v.km_no_momento) : undefined,
+                    observacao: v.observacao || undefined,
+                  })
+                }
+              />
+            </div>
+          )}
           <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-600 border-b">
@@ -1172,6 +1229,55 @@ export default function PeriodoDetalhe() {
             Comparação automática entre os checklists para rastreabilidade de responsabilidade entre
             motoristas.
           </div>
+
+          {periodoAberto && (
+            <div className="flex justify-end">
+              <FormLancamentoDialog
+                tituloBotao="Preencher Checklist"
+                tituloModal="Checklist de Saída/Entrada"
+                descricao="Desmarque o que NÃO estiver em ordem. (Por enquanto a comparação automática com o checklist anterior ainda não foi construída — isso é feito manualmente, olhando os dois checklists.)"
+                corBotao="bg-slate-700 hover:bg-slate-800 text-white"
+                mensagemSucesso="Checklist salvo! Vai para a fila de conferência."
+                campos={[
+                  {
+                    id: 'tipo',
+                    label: 'Tipo',
+                    tipo: 'select',
+                    obrigatorio: true,
+                    opcoes: [
+                      { valor: 'saida', rotulo: 'Saída (início do período)' },
+                      { valor: 'entrada', rotulo: 'Entrada (fim do período)' },
+                    ],
+                  },
+                  ...ITENS_CHECKLIST.map((item) => ({
+                    id: item.id,
+                    label: item.label,
+                    tipo: 'checkbox' as const,
+                    valorInicial: 'true',
+                  })),
+                  { id: 'observacao', label: 'Observações gerais (opcional)' },
+                ]}
+                onSalvar={(v) => {
+                  const itens: ItemChecklistPreenchido[] = ITENS_CHECKLIST.map((item) => ({
+                    item_config_id: item.id,
+                    nome: item.label,
+                    status: v[item.id] === 'true' ? 'conforme' : 'desconforme',
+                    tipo_veiculo: 'cavalo',
+                  }))
+                  if (v.observacao) {
+                    itens.push({
+                      item_config_id: 'observacao_geral',
+                      nome: 'Observações gerais',
+                      status: 'conforme',
+                      observacao: v.observacao,
+                      tipo_veiculo: 'cavalo',
+                    })
+                  }
+                  return criarChecklist({ tipo: v.tipo as 'entrada' | 'saida', itens })
+                }}
+              />
+            </div>
+          )}
 
           <div className="grid md:grid-cols-2 gap-4">
             {checklistsPeriodo.map((chk) => (
