@@ -85,7 +85,7 @@ export default function RelatorioPrestacao() {
   }
 
   const handleImprimir = () => {
-    // PDF na ordem dos blocos do formulário de papel da Transalcool + acréscimos
+    // PDF na ordem dos blocos do formulário de papel + acréscimos do sistema
     const html = montarHtmlPrestacao({
       periodo,
       viagens: viagensPeriodo,
@@ -96,6 +96,7 @@ export default function RelatorioPrestacao() {
       diarias: diariasPeriodo,
       movimentacoesPneu: movimentacoesPneu.filter((m) => m.periodo_id === periodo?.id),
       conferenteNome: usuarioAtual?.nome ?? 'Conferente',
+      empresaNome: empresa?.nome,
     })
     const ok = imprimirPrestacao(html)
     if (!ok) toast.error('Permita o pop-up para gerar o PDF da prestação de contas.')
@@ -112,7 +113,7 @@ export default function RelatorioPrestacao() {
           </Button>
           <div>
             <h1 className="text-lg font-bold text-slate-900">
-              Visualização da Prestação de Contas (Layout Oficial Transalcool)
+              Visualização da Prestação de Contas
             </h1>
             <p className="text-xs text-slate-500">
               Reprodução fiel das 2 páginas do formulário real + novos blocos (horários
@@ -134,24 +135,24 @@ export default function RelatorioPrestacao() {
       </div>
 
       {/* ========================================================================= */}
-      {/* FOLHA OFICIAL 1: PRESTAÇÃO DE CONTAS TRANSALCOOL (PÁGINA 1)                */}
+      {/* FOLHA OFICIAL 1: PRESTAÇÃO DE CONTAS (PÁGINA 1)                          */}
       {/* ========================================================================= */}
       <div className="bg-white text-slate-950 p-6 sm:p-8 rounded-xl shadow-lg border border-slate-300 max-w-4xl mx-auto font-sans print:shadow-none print:border-none print:p-0 print:m-0">
         {/* Cabeçalho da Empresa */}
         <div className="border-b-2 border-slate-900 pb-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 bg-slate-950 text-white rounded font-black flex items-center justify-center text-xl">
-              TA
+              {(empresa?.nome || 'EM').slice(0, 2).toUpperCase()}
             </div>
             <div>
               <div className="text-xs uppercase font-extrabold tracking-wider text-slate-600">
-                Transalcool Transportes de Líquidos a Granel Ltda
+                {empresa?.nome || 'Empresa'}
               </div>
               <div className="text-lg font-black text-slate-950 uppercase tracking-tight">
                 Prestação de Contas de Viagens
               </div>
               <div className="text-[11px] text-slate-600">
-                Matriz: Olinda/PE · Sem Telemetria / Rastreador Rodoviário
+                Matriz: {empresa?.cidade_uf || '—'} · Sem Telemetria / Rastreador Rodoviário
               </div>
             </div>
           </div>

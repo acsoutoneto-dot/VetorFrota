@@ -161,7 +161,7 @@ export default function Painel() {
             />
           </h1>
           <p className="text-xs sm:text-sm text-slate-600">
-            Acompanhamento em tempo real de frotas sem telemetria. Transalcool (Olinda/PE).
+            Acompanhamento em tempo real de frotas sem telemetria.
           </p>
         </div>
 

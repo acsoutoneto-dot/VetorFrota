@@ -104,7 +104,8 @@ function fimMes(mes: string) {
 export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string) {
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState(false)
-  const [empresaNome, setEmpresaNome] = useState('Transalcool')
+  // Nome só vem do banco (RLS filtra a empresa do logado); nunca um nome fixo.
+  const [empresaNome, setEmpresaNome] = useState('')
   const [cavalos, setCavalos] = useState<CaminhaoResumo[]>([])
   const [motoristas, setMotoristas] = useState<MotoristaResumo[]>([])
   const [livro, setLivro] = useState<LivroCustoLinha[]>([])

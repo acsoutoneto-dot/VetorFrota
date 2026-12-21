@@ -138,7 +138,7 @@ export default function Periodos() {
             Períodos de Viagens
           </h1>
           <p className="text-xs sm:text-sm text-slate-600">
-            Acompanhamento das Prestações de Contas da saída à chegada na garagem da Transalcool.
+            Acompanhamento das Prestações de Contas da saída à chegada na garagem.
           </p>
         </div>
 

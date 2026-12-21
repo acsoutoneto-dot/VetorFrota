@@ -1,4 +1,4 @@
-// Dados de demonstração do piloto Transalcool (Olinda/PE)
+// Dados de demonstração do sistema (empresa fictícia DEMONSTRAÇÃO)
 // Todos os dados fictícios são marcados como DEMONSTRAÇÃO
 // Inclui dados que provam exatamente os testes 7.1 e 7.2 descritos no briefing
 
@@ -26,10 +26,12 @@ import {
   Usuario,
 } from '@/types'
 
+// Estado de demonstração: SEMPRE se chama DEMONSTRAÇÃO, nunca usa o nome de
+// uma empresa real (Transalcool) — os dados demo não podem se passar pela real.
 export const EMPRESA_DEMO: Empresa = {
-  id: 'empresa_transalcool_01',
-  nome: 'Transalcool Transportes de Líquidos a Granel Ltda',
-  cidade_uf: 'Olinda/PE',
+  id: 'empresa_demo_01',
+  nome: 'DEMONSTRAÇÃO',
+  cidade_uf: 'Recife/PE',
   dias_sem_lancamento_alerta: 3,
   ativo: true,
 }
@@ -934,7 +936,7 @@ export const MENSAGENS_WHATSAPP_DEMO: MensagemWhatsApp[] = [
     de: 'agente',
     tipo: 'texto',
     conteudo:
-      'Olá, Severino! Bem-vindo ao Agente Transalcool de Prestação de Contas. Como posso ajudar hoje?',
+      'Olá, Severino! Bem-vindo ao Agente de Prestação de Contas (DEMONSTRAÇÃO). Como posso ajudar hoje?',
     data_hora: '2025-02-10T07:00:00-03:00',
   },
   {

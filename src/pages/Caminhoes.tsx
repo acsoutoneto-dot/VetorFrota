@@ -1,4 +1,4 @@
-// Tela Caminhões: lista dos cavalos da Transalcool (apelido, modelo, custo por km, km/l,
+// Tela Caminhões: lista dos cavalos da empresa logada (apelido, modelo, custo por km, km/l,
 // pendências). Clicar em uma linha abre a ficha do caminhão. Tabela rola na horizontal no celular.
 
 import { useState } from 'react'

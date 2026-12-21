@@ -98,7 +98,7 @@ export default function Cadastros() {
         <div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">Cadastros da Frota</h1>
           <p className="text-xs sm:text-sm text-slate-600">
-            Parâmetros operacionais da Transalcool. Nenhum valor é fixo no código: tudo é editável
+            Parâmetros operacionais da empresa. Nenhum valor é fixo no código: tudo é editável
             pelo gestor.
           </p>
         </div>
@@ -805,7 +805,7 @@ export default function Cadastros() {
         <TabsContent value="diarias" className="space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="text-xs text-slate-500">
-              Valores diários da Transalcool gravados no período: R$ 70, R$ 80, R$ 170 e R$ 180.
+              Valores diários gravados no período: R$ 70, R$ 80, R$ 170 e R$ 180.
             </div>
             <Dialog open={modalDiariaAberto} onOpenChange={setModalDiariaAberto}>
               <DialogTrigger asChild>
@@ -984,7 +984,7 @@ export default function Cadastros() {
           <Card className="max-w-2xl border-slate-200">
             <CardHeader>
               <CardTitle className="text-base font-bold text-slate-900">
-                Dados da Empresa (Transalcool)
+                Dados da Empresa
               </CardTitle>
               <CardDescription className="text-xs">
                 Configurações da matriz e parâmetros de alerta de inatividade do motorista.

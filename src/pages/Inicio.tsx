@@ -1,4 +1,4 @@
-// Tela Início (o "painel do cliente"): 4 números grandes com os dados reais da Transalcool
+// Tela Início (o "painel do cliente"): 4 números grandes com os dados reais da empresa logada
 // e a seção "Precisa da sua decisão" (vazia por enquanto — sem fila de exceções construída).
 // Fonte dos números: livro_custo + telemetria_diaria do Supabase, sempre calculados pelo sistema.
 

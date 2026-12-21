@@ -30,6 +30,7 @@ export interface DadosPrestacaoPDF {
   diarias: DiariaDia[]
   movimentacoesPneu?: MovimentacaoPneuLancamento[]
   conferenteNome: string
+  empresaNome?: string
 }
 
 const esc = (s: unknown) =>
@@ -244,7 +245,7 @@ export function montarHtmlPrestacao(d: DadosPrestacaoPDF): string {
   <div class="cab">
     <div>
       <h1>PRESTAÇÃO Nº ${periodo.prestacao_numero} — PRESTAÇÃO DE CONTAS</h1>
-      <div style="font-size:9.5px;color:#57606a">Transalcool Transportes de Líquidos a Granel · acerto de viagem do motorista</div>
+      <div style="font-size:9.5px;color:#57606a">${esc(d.empresaNome || 'Empresa')} · acerto de viagem do motorista</div>
     </div>
     <div class="num-prest">
       <div style="font-size:8.5px;text-transform:uppercase;color:#57606a">Nº da prestação</div>

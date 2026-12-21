@@ -191,7 +191,7 @@ export default function WhatsAppSimulador() {
           adicionarMensagemWhatsApp({
             de: 'agente',
             tipo: 'botoes',
-            conteudo: `Cavalo ${placa} selecionado. O tanque saiu 100% cheio da garagem da Transalcool?`,
+            conteudo: `Cavalo ${placa} selecionado. O tanque saiu 100% cheio da garagem?`,
             opcoes_botoes: ['Sim, tanque cheio', 'Não, tanque na saída incompleto'],
           })
           break
@@ -533,7 +533,7 @@ export default function WhatsAppSimulador() {
               periodo_id: periodoAberto.id,
               de: 'agente',
               tipo: 'texto',
-              conteudo: `Prestação Nº ${periodoAberto.prestacao_numero} finalizada e enviada para a Fila de Conferência! Excelente retorno à base Transalcool.`,
+              conteudo: `Prestação Nº ${periodoAberto.prestacao_numero} finalizada e enviada para a Fila de Conferência! Excelente retorno à base.`,
             })
           }
           break
@@ -685,7 +685,7 @@ export default function WhatsAppSimulador() {
           variant="outline"
           className="text-[10px] bg-white border-amber-300 font-mono flex-shrink-0"
         >
-          Severino (Transalcool)
+          Severino (DEMONSTRAÇÃO)
         </Badge>
       </div>
 
@@ -699,7 +699,7 @@ export default function WhatsAppSimulador() {
             </div>
             <div>
               <div className="font-bold text-sm flex items-center gap-1.5">
-                Transalcool — Agente de Viagens
+                DEMONSTRAÇÃO — Agente de Viagens
                 <Check className="w-3.5 h-3.5 text-cyan-400 inline" />
               </div>
               <div className="text-[11px] text-emerald-400">

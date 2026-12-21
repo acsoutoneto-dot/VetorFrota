@@ -62,8 +62,8 @@ export default function Index() {
               Agente de Relatórios de Viagens
             </div>
             <div className="text-xl font-black text-white">
-              Transalcool Transportes
-              <span className="text-xs font-normal text-slate-400 ml-2">Olinda/PE</span>
+              DEMONSTRAÇÃO
+              <span className="text-xs font-normal text-slate-400 ml-2">Recife/PE</span>
             </div>
           </div>
         </div>
@@ -103,7 +103,7 @@ export default function Index() {
           <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-4 sm:p-5 space-y-3">
             <div className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              Cenários de Teste 7.1 e 7.2 Pré-carregados (Transalcool):
+              Cenários de Teste 7.1 e 7.2 Pré-carregados (DEMONSTRAÇÃO):
             </div>
             <div className="grid sm:grid-cols-2 gap-3 text-xs">
               <div className="bg-slate-950/60 p-3 rounded-lg border border-slate-800/80 space-y-1">
@@ -273,7 +273,7 @@ export default function Index() {
 
       {/* Rodapé com Informações Legais do Piloto */}
       <footer className="max-w-5xl mx-auto w-full border-t border-slate-800 pt-4 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
-        <div>Transalcool Transportes — Olinda/PE · Piloto sem Telemetria</div>
+        <div>DEMONSTRAÇÃO — Recife/PE · Piloto sem Telemetria</div>
         <div className="font-mono text-[11px] text-slate-400">
           Identificador Técnico: Agente de Relatórios de Viagens
         </div>
