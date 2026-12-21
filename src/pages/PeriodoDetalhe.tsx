@@ -20,6 +20,8 @@ import {
   FileSpreadsheet,
 } from 'lucide-react'
 import { usePeriodoDetalhe } from '@/hooks/use-periodos'
+import { usePapel } from '@/hooks/use-papel'
+import { useLancamentos } from '@/hooks/use-lancamentos'
 import {
   calcularAcertoPeriodo,
   calcularAnaliticoPeriodo,
@@ -44,6 +46,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { toast } from 'sonner'
+import { FormLancamentoDialog } from '@/components/periodos/FormLancamentoDialog'
 
 export default function PeriodoDetalhe() {
   const { id } = useParams<{ id: string }>()
@@ -65,7 +68,10 @@ export default function PeriodoDetalhe() {
     podeReabrir,
     fecharPeriodo,
     reabrirPeriodo,
+    recarregar,
   } = usePeriodoDetalhe(id)
+
+  const { nome } = usePapel()
 
   // Estados do Modal de Fechamento de Período
   const [modalFecharAberto, setModalFecharAberto] = useState(false)
@@ -78,6 +84,18 @@ export default function PeriodoDetalhe() {
   const [motivoReabertura, setMotivoReabertura] = useState('')
   const [modalReabrirAberto, setModalReabrirAberto] = useState(false)
   const [salvandoReabertura, setSalvandoReabertura] = useState(false)
+
+  // Lançamento manual (tarefa 2): diesel, ARLA, despesa, adiantamento, diária, viagem
+  const { criarDiesel, criarArla, criarDespesa, criarAdiantamento, criarDiaria, criarViagem } =
+    useLancamentos(
+      {
+        periodoId: id ?? '',
+        empresaId: periodo?.empresa_id ?? '',
+        cavaloPlaca: periodo?.cavalo_placa,
+        nomeUsuario: nome ?? 'Usuário',
+      },
+      recarregar,
+    )
 
   if (carregando) {
     return (
@@ -153,6 +171,8 @@ export default function PeriodoDetalhe() {
   }
 
   const temRessalvas = (periodo.observacoes_cavalo ?? '').includes('Ressalvas no fechamento:')
+  const periodoAberto = periodo.status === 'aberto'
+  const hoje = new Date().toISOString().slice(0, 10)
 
   return (
     <div className="space-y-6">
@@ -537,6 +557,49 @@ export default function PeriodoDetalhe() {
 
         {/* 1. VIAGENS COM HORÁRIOS DE CARGA E DESCARGA */}
         <TabsContent value="viagens" className="space-y-3">
+          {periodoAberto && (
+            <div className="flex justify-end">
+              <FormLancamentoDialog
+                tituloBotao="Lançar Viagem (NF-e)"
+                tituloModal="Lançar Viagem / Nota Fiscal"
+                descricao="O valor da carga é só para registro — ele nunca entra no acerto financeiro do motorista."
+                corBotao="bg-slate-900 hover:bg-slate-800 text-white"
+                mensagemSucesso="Viagem lançada! Vai para a fila de conferência."
+                campos={[
+                  { id: 'data', label: 'Data', tipo: 'data', obrigatorio: true, valorInicial: hoje },
+                  { id: 'numero_nf', label: 'Número da NF-e', obrigatorio: true },
+                  { id: 'empresa_remetente', label: 'Empresa Remetente', obrigatorio: true },
+                  { id: 'empresa_destinataria', label: 'Empresa Destinatária', obrigatorio: true },
+                  { id: 'produto', label: 'Produto Transportado', obrigatorio: true },
+                  { id: 'quantidade', label: 'Quantidade', tipo: 'numero', passo: '1', obrigatorio: true },
+                  { id: 'unidade', label: 'Unidade (ex: L, kg, ton)', valorInicial: 'L' },
+                  { id: 'valor_unitario', label: 'Valor Unitário (R$)', tipo: 'numero', obrigatorio: true },
+                  { id: 'valor_total_produto', label: 'Valor Total do Produto (R$)', tipo: 'numero', obrigatorio: true },
+                  { id: 'chegada_base_carregar', label: 'Chegada na Base para Carregar', tipo: 'data_hora' },
+                  { id: 'saida_base_carregado', label: 'Saída da Base Carregado', tipo: 'data_hora' },
+                  { id: 'chegada_destino_descarregar', label: 'Chegada no Destino', tipo: 'data_hora' },
+                  { id: 'termino_descarregamento', label: 'Término da Descarga', tipo: 'data_hora' },
+                ]}
+                onSalvar={(v) =>
+                  criarViagem({
+                    data: v.data,
+                    numero_nf: v.numero_nf,
+                    empresa_remetente: v.empresa_remetente,
+                    empresa_destinataria: v.empresa_destinataria,
+                    produto: v.produto,
+                    quantidade: Number(v.quantidade) || 0,
+                    unidade: v.unidade || 'L',
+                    valor_unitario: Number(v.valor_unitario) || 0,
+                    valor_total_produto: Number(v.valor_total_produto) || 0,
+                    chegada_base_carregar: v.chegada_base_carregar || undefined,
+                    saida_base_carregado: v.saida_base_carregado || undefined,
+                    chegada_destino_descarregar: v.chegada_destino_descarregar || undefined,
+                    termino_descarregamento: v.termino_descarregamento || undefined,
+                  })
+                }
+              />
+            </div>
+          )}
           {viagensPeriodo.map((v) => {
             const tempos = calcularTemposViagem(v, cavalo)
             return (
@@ -651,6 +714,48 @@ export default function PeriodoDetalhe() {
 
         {/* 2. DIESEL */}
         <TabsContent value="diesel" className="space-y-3">
+          {periodoAberto && (
+            <div className="flex justify-end">
+              <FormLancamentoDialog
+                tituloBotao="Lançar Diesel"
+                tituloModal="Lançar Abastecimento de Diesel"
+                corBotao="bg-amber-500 hover:bg-amber-600 text-slate-950"
+                mensagemSucesso="Diesel lançado! Vai para a fila de conferência."
+                campos={[
+                  { id: 'data', label: 'Data', tipo: 'data', obrigatorio: true, valorInicial: hoje },
+                  { id: 'posto_nome', label: 'Posto / Cidade', obrigatorio: true },
+                  { id: 'km', label: 'KM do Odômetro', tipo: 'numero', passo: '1', obrigatorio: true },
+                  { id: 'litros', label: 'Litros', tipo: 'numero', obrigatorio: true },
+                  { id: 'preco_litro', label: 'Preço por Litro (R$)', tipo: 'numero', obrigatorio: true },
+                  { id: 'valor_total', label: 'Valor Total (R$)', tipo: 'numero', obrigatorio: true },
+                  {
+                    id: 'pago_por',
+                    label: 'Pago Por',
+                    tipo: 'select',
+                    obrigatorio: true,
+                    valorInicial: 'empresa',
+                    opcoes: [
+                      { valor: 'empresa', rotulo: 'Empresa' },
+                      { valor: 'motorista', rotulo: 'Motorista (abate no acerto)' },
+                    ],
+                  },
+                  { id: 'tanque_cheio', label: 'Encheu o tanque', tipo: 'checkbox' },
+                ]}
+                onSalvar={(v) =>
+                  criarDiesel({
+                    data: v.data,
+                    posto_nome: v.posto_nome,
+                    km: Number(v.km) || 0,
+                    litros: Number(v.litros) || 0,
+                    preco_litro: Number(v.preco_litro) || 0,
+                    valor_total: Number(v.valor_total) || 0,
+                    tanque_cheio: v.tanque_cheio === 'true',
+                    pago_por: (v.pago_por as 'empresa' | 'motorista') || 'empresa',
+                  })
+                }
+              />
+            </div>
+          )}
           <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-600 border-b">
@@ -710,6 +815,46 @@ export default function PeriodoDetalhe() {
 
         {/* 3. ARLA 32 */}
         <TabsContent value="arla" className="space-y-3">
+          {periodoAberto && (
+            <div className="flex justify-end">
+              <FormLancamentoDialog
+                tituloBotao="Lançar ARLA"
+                tituloModal="Lançar Abastecimento de ARLA 32"
+                corBotao="bg-cyan-600 hover:bg-cyan-700 text-white"
+                mensagemSucesso="ARLA lançado! Vai para a fila de conferência."
+                campos={[
+                  { id: 'data', label: 'Data', tipo: 'data', obrigatorio: true, valorInicial: hoje },
+                  { id: 'posto_nome', label: 'Posto', obrigatorio: true },
+                  { id: 'km', label: 'KM do Odômetro', tipo: 'numero', passo: '1' },
+                  { id: 'litros', label: 'Litros', tipo: 'numero', obrigatorio: true },
+                  { id: 'preco_litro', label: 'Preço por Litro (R$)', tipo: 'numero', obrigatorio: true },
+                  { id: 'valor_total', label: 'Valor Total (R$)', tipo: 'numero', obrigatorio: true },
+                  {
+                    id: 'pago_por',
+                    label: 'Pago Por',
+                    tipo: 'select',
+                    obrigatorio: true,
+                    valorInicial: 'empresa',
+                    opcoes: [
+                      { valor: 'empresa', rotulo: 'Empresa' },
+                      { valor: 'motorista', rotulo: 'Motorista (abate no acerto)' },
+                    ],
+                  },
+                ]}
+                onSalvar={(v) =>
+                  criarArla({
+                    data: v.data,
+                    posto_nome: v.posto_nome,
+                    km: Number(v.km) || 0,
+                    litros: Number(v.litros) || 0,
+                    preco_litro: Number(v.preco_litro) || 0,
+                    valor_total: Number(v.valor_total) || 0,
+                    pago_por: (v.pago_por as 'empresa' | 'motorista') || 'empresa',
+                  })
+                }
+              />
+            </div>
+          )}
           <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-600 border-b">
@@ -752,6 +897,44 @@ export default function PeriodoDetalhe() {
 
         {/* 4. DESPESAS */}
         <TabsContent value="despesas" className="space-y-3">
+          {periodoAberto && (
+            <div className="flex justify-end">
+              <FormLancamentoDialog
+                tituloBotao="Lançar Despesa"
+                tituloModal="Lançar Despesa / Manutenção"
+                corBotao="bg-cyan-600 hover:bg-cyan-700 text-white"
+                mensagemSucesso="Despesa lançada! Vai para a fila de conferência."
+                campos={[
+                  { id: 'data', label: 'Data', tipo: 'data', obrigatorio: true, valorInicial: hoje },
+                  {
+                    id: 'categoria',
+                    label: 'Categoria',
+                    tipo: 'select',
+                    obrigatorio: true,
+                    opcoes: [
+                      { valor: 'manutencao', rotulo: 'Manutenção' },
+                      { valor: 'pneus', rotulo: 'Pneus' },
+                      { valor: 'despesa_de_viagem', rotulo: 'Despesa de Viagem' },
+                      { valor: 'documentos_e_taxas', rotulo: 'Documentos e Taxas' },
+                      { valor: 'seguro', rotulo: 'Seguro' },
+                      { valor: 'multa', rotulo: 'Multa' },
+                      { valor: 'outros', rotulo: 'Outros' },
+                    ],
+                  },
+                  { id: 'descricao', label: 'Descrição', obrigatorio: true },
+                  { id: 'valor', label: 'Valor (R$)', tipo: 'numero', obrigatorio: true },
+                ]}
+                onSalvar={(v) =>
+                  criarDespesa({
+                    data: v.data,
+                    categoria: v.categoria,
+                    descricao: v.descricao,
+                    valor: Number(v.valor) || 0,
+                  })
+                }
+              />
+            </div>
+          )}
           <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-600 border-b">
@@ -797,6 +980,42 @@ export default function PeriodoDetalhe() {
 
         {/* 5. DIÁRIAS (Calendário dia a dia com valores gravados) */}
         <TabsContent value="diarias" className="space-y-3">
+          {periodoAberto && (
+            <div className="flex justify-end">
+              <FormLancamentoDialog
+                tituloBotao="Lançar Diária"
+                tituloModal="Lançar Diária do Dia"
+                corBotao="bg-emerald-600 hover:bg-emerald-700 text-white"
+                mensagemSucesso="Diária lançada."
+                campos={[
+                  { id: 'data', label: 'Data', tipo: 'data', obrigatorio: true, valorInicial: hoje },
+                  {
+                    id: 'tipo',
+                    label: 'Tipo do Dia',
+                    tipo: 'select',
+                    obrigatorio: true,
+                    valorInicial: 'diaria',
+                    opcoes: [
+                      { valor: 'diaria', rotulo: 'Diária normal' },
+                      { valor: 'folga', rotulo: 'Folga' },
+                      { valor: 'carga_descarga', rotulo: 'Carga/Descarga' },
+                      { valor: 'parado', rotulo: 'Parado' },
+                    ],
+                  },
+                  { id: 'valor', label: 'Valor (R$)', tipo: 'numero', obrigatorio: true },
+                  { id: 'observacao', label: 'Observação / Rota' },
+                ]}
+                onSalvar={(v) =>
+                  criarDiaria({
+                    data: v.data,
+                    tipo: v.tipo,
+                    valor: Number(v.valor) || 0,
+                    observacao: v.observacao || undefined,
+                  })
+                }
+              />
+            </div>
+          )}
           <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-600 border-b">
@@ -836,6 +1055,34 @@ export default function PeriodoDetalhe() {
 
         {/* 6. ADIANTAMENTOS */}
         <TabsContent value="adiantamentos" className="space-y-3">
+          {periodoAberto && (
+            <div className="flex justify-end">
+              <FormLancamentoDialog
+                tituloBotao="Lançar Adiantamento"
+                tituloModal="Lançar Adiantamento ao Motorista"
+                corBotao="bg-emerald-600 hover:bg-emerald-700 text-white"
+                mensagemSucesso="Adiantamento lançado! Vai para a fila de conferência."
+                campos={[
+                  { id: 'data', label: 'Data', tipo: 'data', obrigatorio: true, valorInicial: hoje },
+                  {
+                    id: 'tipo',
+                    label: 'Tipo',
+                    tipo: 'select',
+                    obrigatorio: true,
+                    opcoes: [
+                      { valor: 'pix', rotulo: 'PIX' },
+                      { valor: 'dinheiro', rotulo: 'Dinheiro' },
+                      { valor: 'cartao', rotulo: 'Cartão' },
+                    ],
+                  },
+                  { id: 'valor', label: 'Valor (R$)', tipo: 'numero', obrigatorio: true },
+                ]}
+                onSalvar={(v) =>
+                  criarAdiantamento({ data: v.data, tipo: v.tipo, valor: Number(v.valor) || 0 })
+                }
+              />
+            </div>
+          )}
           <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-600 border-b">
