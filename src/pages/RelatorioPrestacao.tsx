@@ -1,22 +1,11 @@
-import React, { useMemo } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
-import {
-  Printer,
-  ArrowLeft,
-  FileSpreadsheet,
-  CheckCircle2,
-  Clock,
-  Truck,
-  Fuel,
-  Droplet,
-  Receipt,
-  Calendar,
-  Wallet,
-  Shield,
-} from 'lucide-react'
+import { Printer, ArrowLeft } from 'lucide-react'
 import { toast } from 'sonner'
 import { montarHtmlPrestacao, imprimirPrestacao } from '@/lib/pdf/prestacao-contas'
-import { useApp } from '@/context/AppContext'
+import { usePeriodoDetalhe } from '@/hooks/use-periodos'
+import { usePapel } from '@/hooks/use-papel'
+import { supabase } from '@/lib/supabase/client'
 import {
   calcularAcertoPeriodo,
   calcularAnaliticoPeriodo,
@@ -28,36 +17,70 @@ import {
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 
+function useUltimoPeriodoId(): { id: string | undefined; carregando: boolean } {
+  const [id, setId] = useState<string | undefined>(undefined)
+  const [carregando, setCarregando] = useState(true)
+  useEffect(() => {
+    let ativo = true
+    supabase
+      .from('periodo_viagens')
+      .select('id')
+      .order('criado_em', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (ativo) {
+          setId(data?.id)
+          setCarregando(false)
+        }
+      })
+    return () => {
+      ativo = false
+    }
+  }, [])
+  return { id, carregando }
+}
+
 export default function RelatorioPrestacao() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+  const { nome } = usePapel()
+
+  const idDaUrl = searchParams.get('id') || undefined
+  const { id: ultimoPeriodoId, carregando: carregandoUltimo } = useUltimoPeriodoId()
+  const periodoId = idDaUrl ?? (!carregandoUltimo ? ultimoPeriodoId : undefined)
+
   const {
-    periodos,
-    empresa,
-    viagens,
-    diesel,
-    arla,
-    despesas,
-    adiantamentos,
-    diariasDias,
-    veiculos,
-    checklists,
+    carregando: carregandoDetalhe,
+    erro,
+    periodo,
+    cavalo,
+    viagens: viagensPeriodo,
+    diesel: dieselPeriodo,
+    arla: arlaPeriodo,
+    despesas: despesasPeriodo,
+    adiantamentos: adiantamentosPeriodo,
+    diarias: diariasPeriodo,
+    checklists: checklistsPeriodo,
     movimentacoesPneu,
-    usuarioAtual,
-  } = useApp()
+  } = usePeriodoDetalhe(periodoId)
 
-  // Período selecionado ou por padrão o período de teste 101
-  const periodoId = searchParams.get('id') || 'per_101'
-  const periodo = periodos.find((p) => p.id === periodoId) || periodos[0]
-
-  const cavalo = veiculos.find((v) => v.placa === periodo?.cavalo_placa)
-  const viagensPeriodo = viagens.filter((v) => v.periodo_id === periodo?.id)
-  const dieselPeriodo = diesel.filter((d) => d.periodo_id === periodo?.id)
-  const arlaPeriodo = arla.filter((a) => a.periodo_id === periodo?.id)
-  const despesasPeriodo = despesas.filter((dp) => dp.periodo_id === periodo?.id)
-  const adiantamentosPeriodo = adiantamentos.filter((ad) => ad.periodo_id === periodo?.id)
-  const diariasPeriodo = (periodo && diariasDias[periodo.id]) || []
-  const checklistsPeriodo = checklists.filter((c) => c.periodo_id === periodo?.id)
+  const [empresa, setEmpresa] = useState<{ nome: string; cidade_uf: string | null } | null>(null)
+  useEffect(() => {
+    if (!periodo?.empresa_id) return
+    let ativo = true
+    supabase
+      .from('empresa')
+      .select('nome, cidade_uf')
+      .eq('id', periodo.empresa_id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (ativo) setEmpresa(data)
+      })
+    return () => {
+      ativo = false
+    }
+  }, [periodo?.empresa_id])
 
   const acerto = useMemo(() => {
     if (!periodo) return null
@@ -80,8 +103,26 @@ export default function RelatorioPrestacao() {
     })
   }, [periodo, dieselPeriodo, cavalo])
 
+  if (carregandoDetalhe || carregandoUltimo) {
+    return (
+      <div className="space-y-4 max-w-4xl mx-auto">
+        <div className="h-10 w-80 rounded bg-slate-100 animate-pulse" />
+        <div className="h-96 rounded-xl bg-slate-100 animate-pulse" />
+      </div>
+    )
+  }
+
+  if (erro) {
+    return <div className="p-8 text-center">Não foi possível carregar este relatório.</div>
+  }
+
   if (!periodo || !acerto || !analitico) {
-    return <div className="p-8 text-center">Nenhum período disponível.</div>
+    return (
+      <div className="p-8 text-center space-y-4">
+        <div>Nenhum período disponível ainda. Abra um Período de Viagens primeiro.</div>
+        <Button onClick={() => navigate('/periodos')}>Ir para Períodos</Button>
+      </div>
+    )
   }
 
   const handleImprimir = () => {
@@ -94,8 +135,8 @@ export default function RelatorioPrestacao() {
       despesas: despesasPeriodo,
       adiantamentos: adiantamentosPeriodo,
       diarias: diariasPeriodo,
-      movimentacoesPneu: movimentacoesPneu.filter((m) => m.periodo_id === periodo?.id),
-      conferenteNome: usuarioAtual?.nome ?? 'Conferente',
+      movimentacoesPneu,
+      conferenteNome: nome ?? 'Conferente',
       empresaNome: empresa?.nome,
     })
     const ok = imprimirPrestacao(html)

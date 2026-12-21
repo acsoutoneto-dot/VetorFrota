@@ -1,23 +1,17 @@
 import React, { useState, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  FileSpreadsheet,
   Plus,
   Search,
-  CheckCircle2,
-  Clock,
-  ShieldCheck,
   AlertTriangle,
   ArrowRight,
   Filter,
-  Truck,
   RotateCcw,
 } from 'lucide-react'
-import { useApp } from '@/context/AppContext'
+import { usePeriodos } from '@/hooks/use-periodos'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import {
   Dialog,
   DialogContent,
@@ -40,7 +34,8 @@ import { formatarKm } from '@/lib/calculos'
 
 export default function Periodos() {
   const navigate = useNavigate()
-  const { periodos, motoristas, veiculos, abrirPeriodo, reabrirPeriodo, usuarioAtual } = useApp()
+  const { periodos, motoristas, veiculos, abrirPeriodo, reabrirPeriodo, podeReabrir, carregando, erro } =
+    usePeriodos()
 
   const [busca, setBusca] = useState('')
   const [filtroStatus, setFiltroStatus] = useState<string>('todos')
@@ -78,7 +73,10 @@ export default function Periodos() {
     })
   }, [periodos, busca, filtroStatus])
 
-  const handleAbrirPeriodo = (e: React.FormEvent) => {
+  const [salvandoAbertura, setSalvandoAbertura] = useState(false)
+  const [salvandoReabertura, setSalvandoReabertura] = useState(false)
+
+  const handleAbrirPeriodo = async (e: React.FormEvent) => {
     e.preventDefault()
     const mot = motoristas.find((m) => m.id === motId)
     if (!mot) {
@@ -90,7 +88,8 @@ export default function Periodos() {
       return
     }
 
-    const res = abrirPeriodo({
+    setSalvandoAbertura(true)
+    const res = await abrirPeriodo({
       motorista_id: mot.id,
       motorista_nome: mot.nome,
       cavalo_placa: cavaloPlaca,
@@ -100,6 +99,7 @@ export default function Periodos() {
       tanque_cheio_saida: tanqueCheioSaida,
       saldo_anterior: Number(saldoAnterior) || 0,
     })
+    setSalvandoAbertura(false)
 
     if (!res.ok) {
       toast.error(res.erro || 'Não foi possível abrir o período.')
@@ -113,11 +113,13 @@ export default function Periodos() {
     }
   }
 
-  const handleConfirmarReabertura = (e: React.FormEvent) => {
+  const handleConfirmarReabertura = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!periodoParaReabrir) return
 
-    const res = reabrirPeriodo(periodoParaReabrir, motivoReabertura)
+    setSalvandoReabertura(true)
+    const res = await reabrirPeriodo(periodoParaReabrir, motivoReabertura)
+    setSalvandoReabertura(false)
     if (!res.ok) {
       toast.error(res.erro || 'Erro ao reabrir período.')
       return
@@ -288,9 +290,10 @@ export default function Periodos() {
               <DialogFooter className="pt-2">
                 <Button
                   type="submit"
+                  disabled={salvandoAbertura}
                   className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs h-9"
                 >
-                  Confirmar Abertura do Período
+                  {salvandoAbertura ? 'Abrindo…' : 'Confirmar Abertura do Período'}
                 </Button>
               </DialogFooter>
             </form>
@@ -361,7 +364,23 @@ export default function Periodos() {
         </div>
       </div>
 
-      {/* Tabela de Períodos */}
+      {erro && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
+          Não foi possível carregar os períodos. Recarregue a página.
+        </div>
+      )}
+
+      {carregando ? (
+        <div className="space-y-2">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-14 rounded-xl bg-slate-100 animate-pulse" />
+          ))}
+        </div>
+      ) : periodosFiltrados.length === 0 ? (
+        <div className="bg-white border rounded-xl p-8 text-center text-sm text-slate-500">
+          Nenhum período de viagens ainda. Abra o primeiro período para começar.
+        </div>
+      ) : (
       <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
         <table className="w-full text-xs text-left">
           <thead className="bg-slate-50 text-slate-600 border-b">
@@ -461,7 +480,7 @@ export default function Periodos() {
                         </Link>
                       </Button>
 
-                      {periodo.status === 'fechado' && usuarioAtual.perfil === 'gestor' && (
+                      {periodo.status === 'fechado' && podeReabrir && (
                         <Button
                           size="sm"
                           variant="outline"
@@ -483,6 +502,7 @@ export default function Periodos() {
           </tbody>
         </table>
       </div>
+      )}
 
       {/* Modal de Reabertura com Motivo Obrigatório (Regra de Integridade) */}
       <Dialog open={modalReabrir} onOpenChange={setModalReabrir}>
@@ -516,9 +536,10 @@ export default function Periodos() {
             <DialogFooter>
               <Button
                 type="submit"
+                disabled={salvandoReabertura}
                 className="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs"
               >
-                Confirmar Reabertura
+                {salvandoReabertura ? 'Reabrindo…' : 'Confirmar Reabertura'}
               </Button>
             </DialogFooter>
           </form>

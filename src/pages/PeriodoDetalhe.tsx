@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import {
   FileText,
@@ -11,18 +11,15 @@ import {
   Disc,
   ClipboardCheck,
   MessageSquare,
-  Calculator,
   ArrowLeft,
   CheckCircle2,
-  Clock,
   Printer,
-  FileCheck,
   FolderArchive,
   AlertTriangle,
   RotateCcw,
   FileSpreadsheet,
 } from 'lucide-react'
-import { useApp } from '@/context/AppContext'
+import { usePeriodoDetalhe } from '@/hooks/use-periodos'
 import {
   calcularAcertoPeriodo,
   calcularAnaliticoPeriodo,
@@ -53,28 +50,52 @@ export default function PeriodoDetalhe() {
   const navigate = useNavigate()
 
   const {
-    periodos,
-    viagens,
-    diesel,
-    arla,
-    despesas,
-    adiantamentos,
-    diariasDias,
-    movimentacoesPneu,
-    checklists,
-    veiculos,
+    carregando,
+    erro,
+    periodo,
+    cavalo,
+    viagens: viagensPeriodo,
+    diesel: dieselPeriodo,
+    arla: arlaPeriodo,
+    despesas: despesasPeriodo,
+    adiantamentos: adiantamentosPeriodo,
+    diarias: diariasPeriodo,
+    movimentacoesPneu: pneusPeriodo,
+    checklists: checklistsPeriodo,
+    podeReabrir,
     fecharPeriodo,
     reabrirPeriodo,
-    usuarioAtual,
-  } = useApp()
-
-  const periodo = periodos.find((p) => p.id === id)
+  } = usePeriodoDetalhe(id)
 
   // Estados do Modal de Fechamento de Período
   const [modalFecharAberto, setModalFecharAberto] = useState(false)
-  const [kmChegada, setKmChegada] = useState(periodo?.km_chegada?.toString() || '104200')
+  const [kmChegada, setKmChegada] = useState('')
   const [tanqueCheioChegada, setTanqueCheioChegada] = useState(true)
   const [ressalvas, setRessalvas] = useState('')
+  const [salvandoFechamento, setSalvandoFechamento] = useState(false)
+
+  // Estados do Modal de Reabertura
+  const [motivoReabertura, setMotivoReabertura] = useState('')
+  const [modalReabrirAberto, setModalReabrirAberto] = useState(false)
+  const [salvandoReabertura, setSalvandoReabertura] = useState(false)
+
+  if (carregando) {
+    return (
+      <div className="space-y-4">
+        <div className="h-8 w-72 rounded bg-slate-100 animate-pulse" />
+        <div className="h-40 rounded-xl bg-slate-100 animate-pulse" />
+      </div>
+    )
+  }
+
+  if (erro) {
+    return (
+      <div className="p-8 text-center space-y-4">
+        <h2 className="text-xl font-bold">Não foi possível carregar este período.</h2>
+        <Button onClick={() => navigate('/periodos')}>Voltar para lista</Button>
+      </div>
+    )
+  }
 
   if (!periodo) {
     return (
@@ -84,16 +105,6 @@ export default function PeriodoDetalhe() {
       </div>
     )
   }
-
-  const cavalo = veiculos.find((v) => v.placa === periodo.cavalo_placa)
-  const viagensPeriodo = viagens.filter((v) => v.periodo_id === periodo.id)
-  const dieselPeriodo = diesel.filter((d) => d.periodo_id === periodo.id)
-  const arlaPeriodo = arla.filter((a) => a.periodo_id === periodo.id)
-  const despesasPeriodo = despesas.filter((dp) => dp.periodo_id === periodo.id)
-  const adiantamentosPeriodo = adiantamentos.filter((ad) => ad.periodo_id === periodo.id)
-  const diariasPeriodo = diariasDias[periodo.id] || []
-  const pneusPeriodo = movimentacoesPneu.filter((m) => m.periodo_id === periodo.id)
-  const checklistsPeriodo = checklists.filter((c) => c.periodo_id === periodo.id)
 
   const acerto = calcularAcertoPeriodo({
     periodo,
@@ -110,16 +121,38 @@ export default function PeriodoDetalhe() {
     veiculoCavalo: cavalo,
   })
 
-  const handleFecharPeriodo = (e: React.FormEvent) => {
+  const handleFecharPeriodo = async (e: React.FormEvent) => {
     e.preventDefault()
-    fecharPeriodo(periodo.id, {
+    setSalvandoFechamento(true)
+    const res = await fecharPeriodo({
       km_chegada: Number(kmChegada),
       tanque_cheio_chegada: tanqueCheioChegada,
       ressalvas: ressalvas.trim() || undefined,
     })
-    toast.success('Período enviado para conferência / fechamento!')
+    setSalvandoFechamento(false)
+    if (!res.ok) {
+      toast.error(res.erro || 'Não foi possível fechar o período.')
+      return
+    }
+    toast.success('Período fechado! Diárias e acerto já entraram no livro de custos.')
     setModalFecharAberto(false)
   }
+
+  const handleReabrirPeriodo = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSalvandoReabertura(true)
+    const res = await reabrirPeriodo(motivoReabertura)
+    setSalvandoReabertura(false)
+    if (!res.ok) {
+      toast.error(res.erro || 'Erro ao reabrir período.')
+      return
+    }
+    toast.success('Período reaberto com registro em auditoria.')
+    setModalReabrirAberto(false)
+    setMotivoReabertura('')
+  }
+
+  const temRessalvas = (periodo.observacoes_cavalo ?? '').includes('Ressalvas no fechamento:')
 
   return (
     <div className="space-y-6">
@@ -163,7 +196,7 @@ export default function PeriodoDetalhe() {
                     ? 'Em Conferência'
                     : 'Fechado'}
               </Badge>
-              {periodo.fechado_com_ressalvas && (
+              {temRessalvas && (
                 <Badge variant="destructive" className="text-[10px]">
                   Com Ressalvas
                 </Badge>
@@ -195,7 +228,13 @@ export default function PeriodoDetalhe() {
           </Button>
 
           {periodo.status === 'aberto' && (
-            <Dialog open={modalFecharAberto} onOpenChange={setModalFecharAberto}>
+            <Dialog
+              open={modalFecharAberto}
+              onOpenChange={(open) => {
+                setModalFecharAberto(open)
+                if (open && !kmChegada) setKmChegada(String(periodo.km_saida))
+              }}
+            >
               <DialogTrigger asChild>
                 <Button
                   size="sm"
@@ -263,9 +302,57 @@ export default function PeriodoDetalhe() {
                   <DialogFooter className="pt-2">
                     <Button
                       type="submit"
+                      disabled={salvandoFechamento}
                       className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs"
                     >
-                      Confirmar Fechamento
+                      {salvandoFechamento ? 'Fechando…' : 'Confirmar Fechamento'}
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            </Dialog>
+          )}
+
+          {periodo.status === 'fechado' && podeReabrir && (
+            <Dialog open={modalReabrirAberto} onOpenChange={setModalReabrirAberto}>
+              <DialogTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-xs border-rose-300 text-rose-700 hover:bg-rose-50 font-semibold"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
+                  Reabrir Período
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-sm">
+                <DialogHeader>
+                  <DialogTitle className="text-base font-bold">Reabrir Período Fechado</DialogTitle>
+                  <DialogDescription className="text-xs">
+                    Esta ação fica registrada em auditoria. Informe o motivo.
+                  </DialogDescription>
+                </DialogHeader>
+                <form onSubmit={handleReabrirPeriodo} className="space-y-3 pt-2">
+                  <div className="space-y-1">
+                    <Label htmlFor="motivo-reab-detalhe" className="text-xs font-semibold">
+                      Motivo da Reabertura
+                    </Label>
+                    <Input
+                      id="motivo-reab-detalhe"
+                      value={motivoReabertura}
+                      onChange={(e) => setMotivoReabertura(e.target.value)}
+                      placeholder="Ex: Faltou lançar um abastecimento de diesel"
+                      required
+                      className="h-9 text-xs"
+                    />
+                  </div>
+                  <DialogFooter className="pt-2">
+                    <Button
+                      type="submit"
+                      disabled={salvandoReabertura}
+                      className="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs"
+                    >
+                      {salvandoReabertura ? 'Reabrindo…' : 'Confirmar Reabertura'}
                     </Button>
                   </DialogFooter>
                 </form>

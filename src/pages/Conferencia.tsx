@@ -1,23 +1,21 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState } from 'react'
 import {
-  CheckSquare,
   CheckCircle2,
   Edit3,
   Camera,
   Fuel,
+  Droplets,
   Receipt,
   Truck,
   Disc,
-  ExternalLink,
   ShieldCheck,
   AlertCircle,
-  Eye,
-  History,
 } from 'lucide-react'
-import { useApp } from '@/context/AppContext'
+import { useFilaConferencia, type ItemFilaConferencia } from '@/hooks/use-fila-conferencia'
+import { usePapel } from '@/hooks/use-papel'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -28,159 +26,72 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { formatarMoeda, formatarNumeroBR, formatarKm } from '@/lib/calculos'
+import { formatarMoeda } from '@/lib/calculos'
 import { toast } from 'sonner'
 
-type TipoLancamentoFila = 'diesel' | 'despesa' | 'viagem' | 'pneu'
-
-interface ItemFilaConferencia {
-  id: string
-  tipo: TipoLancamentoFila
-  periodo_id: string
-  data: string
-  titulo: string
-  subtitulo: string
-  valor?: number
-  foto_comprovante?: string
-  origem: string
-  criado_por: string
-  criado_em: string
-  dadosOriginais: Record<string, unknown>
-}
-
 export default function Conferencia() {
-  const {
-    diesel,
-    despesas,
-    viagens,
-    movimentacoesPneu,
-    periodos,
-    confirmarLancamento,
-    corrigirEConfirmarLancamento,
-    usuarioAtual,
-  } = useApp()
-
-  // Consolidar todos os itens com situação 'a_conferir'
-  const filaItens = useMemo<ItemFilaConferencia[]>(() => {
-    const lista: ItemFilaConferencia[] = []
-
-    diesel
-      .filter((d) => d.situacao === 'a_conferir')
-      .forEach((d) => {
-        lista.push({
-          id: d.id,
-          tipo: 'diesel',
-          periodo_id: d.periodo_id,
-          data: d.data,
-          titulo: `Abastecimento Diesel: ${d.posto_nome}`,
-          subtitulo: `${formatarNumeroBR(d.litros, 2)} L a ${formatarMoeda(d.preco_litro)}/L · KM: ${d.km}`,
-          valor: d.valor_total,
-          foto_comprovante: d.foto_comprovante,
-          origem: d.origem,
-          criado_por: d.criado_por,
-          criado_em: d.criado_em,
-          dadosOriginais: { ...d },
-        })
-      })
-
-    despesas
-      .filter((dp) => dp.situacao === 'a_conferir')
-      .forEach((dp) => {
-        lista.push({
-          id: dp.id,
-          tipo: 'despesa',
-          periodo_id: dp.periodo_id,
-          data: dp.data,
-          titulo: `Despesa: ${dp.categoria}`,
-          subtitulo: dp.descricao,
-          valor: dp.valor,
-          foto_comprovante: dp.foto_comprovante,
-          origem: dp.origem,
-          criado_por: dp.criado_por,
-          criado_em: dp.criado_em,
-          dadosOriginais: { ...dp },
-        })
-      })
-
-    viagens
-      .filter((v) => v.situacao === 'a_conferir')
-      .forEach((v) => {
-        lista.push({
-          id: v.id,
-          tipo: 'viagem',
-          periodo_id: v.periodo_id,
-          data: v.data,
-          titulo: `Viagem: NF ${v.numero_nf} - ${v.produto}`,
-          subtitulo: `${v.empresa_remetente} → ${v.empresa_destinataria}`,
-          valor: v.valor_total_produto,
-          origem: v.origem,
-          criado_por: v.criado_por,
-          criado_em: v.criado_em,
-          dadosOriginais: { ...v },
-        })
-      })
-
-    movimentacoesPneu
-      .filter((m) => m.situacao === 'a_conferir')
-      .forEach((m) => {
-        lista.push({
-          id: m.id,
-          tipo: 'pneu',
-          periodo_id: m.periodo_id,
-          data: m.data,
-          titulo: `Pneu ${m.numero_fogo}: ${m.motivo}`,
-          subtitulo: `${m.posicao_anterior} → ${m.posicao_atual} (${m.placa_atual})`,
-          foto_comprovante: m.foto_pneu_sai || m.foto_pneu_entra,
-          origem: m.origem,
-          criado_por: m.criado_por,
-          criado_em: m.criado_em,
-          dadosOriginais: { ...m },
-        })
-      })
-
-    // Ordenar mais antigos primeiro (FIFO)
-    return lista.sort((a, b) => new Date(a.criado_em).getTime() - new Date(b.criado_em).getTime())
-  }, [diesel, despesas, viagens, movimentacoesPneu])
+  const { nome } = usePapel()
+  const { carregando, erro, itens: filaItens, confirmarSemAlterar, corrigirEConfirmar } =
+    useFilaConferencia()
 
   // Estado do Modal de Edição & Correção
   const [itemEdicao, setItemEdicao] = useState<ItemFilaConferencia | null>(null)
   const [modalEdicaoAberto, setModalEdicaoAberto] = useState(false)
   const [campoEditValor, setCampoEditValor] = useState('')
-  const [campoEditDescricao, setCampoEditDescricao] = useState('')
   const [motivoCorrecao, setMotivoCorrecao] = useState('')
+  const [salvando, setSalvando] = useState(false)
 
   // Visualizador de foto
   const [fotoVisualizar, setFotoVisualizar] = useState<string | null>(null)
 
   const abrirCorrecao = (item: ItemFilaConferencia) => {
     setItemEdicao(item)
-    setCampoEditValor(item.valor ? item.valor.toString() : '')
-    setCampoEditDescricao(item.subtitulo)
+    setCampoEditValor(item.valor !== undefined ? item.valor.toString() : '')
     setMotivoCorrecao('')
     setModalEdicaoAberto(true)
   }
 
-  const handleConfirmarSemMexer = (item: ItemFilaConferencia) => {
-    confirmarLancamento(item.tipo, item.id)
+  const handleConfirmarSemMexer = async (item: ItemFilaConferencia) => {
+    const res = await confirmarSemAlterar(item.tipo, item.id)
+    if (!res.ok) {
+      toast.error(res.erro || 'Não foi possível confirmar o lançamento.')
+      return
+    }
     toast.success('Lançamento confirmado sem alterações!')
   }
 
-  const handleSalvarCorrecao = (e: React.FormEvent) => {
+  const handleSalvarCorrecao = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!itemEdicao) return
 
     const novosValores: Record<string, unknown> = {}
-    if (campoEditValor) {
-      novosValores.valor = Number(campoEditValor)
-      novosValores.valor_total = Number(campoEditValor)
+    if (campoEditValor && itemEdicao.valor !== undefined) {
+      const novoValor = Number(campoEditValor)
+      // viagem_carga usa valor_total_produto; os demais usam valor_total ou valor.
+      if (itemEdicao.tipo === 'viagem') novosValores.valor_total_produto = novoValor
+      else if (itemEdicao.tipo === 'diesel' || itemEdicao.tipo === 'arla')
+        novosValores.valor_total = novoValor
+      else novosValores.valor = novoValor
     }
 
-    const diffDesc = `Corrigido por ${usuarioAtual.nome}. Motivo: ${motivoCorrecao}. Novo valor: ${campoEditValor}`
-
-    corrigirEConfirmarLancamento(itemEdicao.tipo, itemEdicao.id, novosValores, diffDesc)
-    toast.success('Lançamento corrigido e confirmado com diff registrado!')
+    setSalvando(true)
+    const res = await corrigirEConfirmar(itemEdicao.tipo, itemEdicao.id, novosValores)
+    setSalvando(false)
+    if (!res.ok) {
+      toast.error(res.erro || 'Não foi possível salvar a correção.')
+      return
+    }
+    toast.success(`Lançamento corrigido e confirmado. Motivo registrado: ${motivoCorrecao}`)
     setModalEdicaoAberto(false)
     setItemEdicao(null)
+  }
+
+  const iconePorTipo: Record<ItemFilaConferencia['tipo'], React.ReactNode> = {
+    diesel: <Fuel className="w-5 h-5 text-amber-600" />,
+    arla: <Droplets className="w-5 h-5 text-sky-600" />,
+    despesa: <Receipt className="w-5 h-5 text-cyan-600" />,
+    viagem: <Truck className="w-5 h-5 text-slate-700" />,
+    pneu: <Disc className="w-5 h-5 text-rose-600" />,
   }
 
   return (
@@ -202,7 +113,7 @@ export default function Conferencia() {
         <div className="p-2 bg-slate-100 rounded-lg text-xs text-slate-700 flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-emerald-600" />
           <span>
-            Conferente ativo: <strong className="text-slate-900">{usuarioAtual.nome}</strong>
+            Conferente ativo: <strong className="text-slate-900">{nome ?? '—'}</strong>
           </span>
         </div>
       </div>
@@ -211,39 +122,45 @@ export default function Conferencia() {
       <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-3 text-xs text-amber-900 flex items-start gap-2.5">
         <AlertCircle className="w-4 h-4 text-amber-600 mt-0.5 flex-shrink-0" />
         <div>
-          <strong>Métrica de Acurácia da IA no Piloto:</strong> O sistema registra se o conferente
-          confirmou sem mexer (botão <em>"Está certo"</em>) ou se editou os dados (botão{' '}
-          <em>"Corrigir e confirmar"</em>), gravando o diff das alterações para medir a taxa de
-          acerto do piloto ao longo dos testes.
+          <strong>Conferência manda para o livro de custos:</strong> ao confirmar (com ou sem
+          correção), o lançamento vira linha do livro de custos automaticamente. Ainda não há
+          coluna no banco para o diff da correção — o motivo informado aqui aparece só no aviso de
+          confirmação, por enquanto.
         </div>
       </div>
 
-      {/* Lista da Fila */}
-      <div className="space-y-3">
-        {filaItens.map((item) => {
-          const periodo = periodos.find((p) => p.id === item.periodo_id)
+      {erro && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
+          Não foi possível carregar a fila de conferência. Recarregue a página.
+        </div>
+      )}
 
-          return (
+      {/* Lista da Fila */}
+      {carregando ? (
+        <div className="space-y-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="h-24 rounded-xl bg-slate-100 animate-pulse" />
+          ))}
+        </div>
+      ) : (
+      <div className="space-y-3">
+        {filaItens.map((item) => (
             <Card
-              key={item.id}
+              key={`${item.tipo}-${item.id}`}
               className="border-slate-200 shadow-sm hover:border-slate-300 transition-all overflow-hidden"
             >
               <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
                 {/* Lado Esquerdo: Dados e Comprovante */}
                 <div className="flex items-start gap-3">
-                  {/* Ícone por tipo */}
                   <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center flex-shrink-0 mt-0.5">
-                    {item.tipo === 'diesel' && <Fuel className="w-5 h-5 text-amber-600" />}
-                    {item.tipo === 'despesa' && <Receipt className="w-5 h-5 text-cyan-600" />}
-                    {item.tipo === 'viagem' && <Truck className="w-5 h-5 text-slate-700" />}
-                    {item.tipo === 'pneu' && <Disc className="w-5 h-5 text-rose-600" />}
+                    {iconePorTipo[item.tipo]}
                   </div>
 
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-bold text-sm text-slate-900">{item.titulo}</span>
                       <Badge variant="outline" className="text-[10px] font-mono">
-                        Prestação #{periodo?.prestacao_numero || '—'}
+                        Prestação #{item.prestacao_numero ?? '—'}
                       </Badge>
                       <Badge
                         variant="secondary"
@@ -266,7 +183,6 @@ export default function Conferencia() {
                       <span>Horário: {new Date(item.criado_em).toLocaleTimeString('pt-BR')}</span>
                     </div>
 
-                    {/* Foto anexa se houver */}
                     {item.foto_comprovante ? (
                       <div className="pt-1.5 flex items-center gap-2">
                         <Button
@@ -322,21 +238,21 @@ export default function Conferencia() {
                 </div>
               </div>
             </Card>
-          )
-        })}
+        ))}
 
         {filaItens.length === 0 && (
           <div className="p-12 text-center bg-white rounded-xl border border-dashed border-slate-300 space-y-3">
             <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
             <div className="text-base font-bold text-slate-800">Fila de conferência zerada!</div>
             <p className="text-xs text-slate-500 max-w-sm mx-auto">
-              Todos os lançamentos do período foram revisados e validados pelo conferente.
+              Todos os lançamentos foram revisados e validados pelo conferente.
             </p>
           </div>
         )}
       </div>
+      )}
 
-      {/* Modal de Correção e Confirmação com Gravação de Diff */}
+      {/* Modal de Correção e Confirmação */}
       <Dialog open={modalEdicaoAberto} onOpenChange={setModalEdicaoAberto}>
         <DialogContent className="max-w-md">
           <DialogHeader>
@@ -394,9 +310,10 @@ export default function Conferencia() {
               <DialogFooter className="pt-2">
                 <Button
                   type="submit"
+                  disabled={salvando}
                   className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs h-9"
                 >
-                  Salvar Correção e Confirmar
+                  {salvando ? 'Salvando…' : 'Salvar Correção e Confirmar'}
                 </Button>
               </DialogFooter>
             </form>
