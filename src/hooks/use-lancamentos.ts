@@ -132,12 +132,55 @@ export function useLancamentos(ctx: ContextoLancamento, aoCriar: () => void | Pr
     )
   }
 
-  function criarChecklist(dados: {
+  async function criarChecklist(dados: {
     tipo: 'entrada' | 'saida'
     // Mesmo formato que a tela de exibição espera (ItemChecklistPreenchido[] em src/types):
     // { item_config_id, nome, status: 'conforme'|'ausente'|'desconforme', observacao?, tipo_veiculo }
-    itens: unknown[]
+    itens: {
+      item_config_id: string
+      nome: string
+      status: string
+      observacao?: string
+      tipo_veiculo: string
+    }[]
   }) {
+    // Comparação automática: ao preencher o checklist de ENTRADA, busca o checklist de
+    // SAÍDA mais recente do mesmo período + mesmo veículo e marca como divergência todo
+    // item que mudou de status entre os dois — é exatamente o que o conferente faria à
+    // mão olhando os dois lado a lado.
+    let divergenciasDetectadas: unknown[] | null = null
+    if (dados.tipo === 'entrada') {
+      const { data: saidaAnterior, error: errBusca } = await supabase
+        .from('checklist_registro')
+        .select('itens, motorista_nome')
+        .eq('periodo_id', ctx.periodoId)
+        .eq('veiculo_placa', ctx.cavaloPlaca ?? '')
+        .eq('tipo', 'saida')
+        .order('criado_em', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+
+      if (!errBusca && saidaAnterior) {
+        const itensSaida = (saidaAnterior.itens as typeof dados.itens | null) ?? []
+        const divergencias: unknown[] = []
+        for (const itemEntrada of dados.itens) {
+          const itemSaida = itensSaida.find((i) => i.item_config_id === itemEntrada.item_config_id)
+          if (itemSaida && itemSaida.status !== itemEntrada.status) {
+            divergencias.push({
+              item_nome: itemEntrada.nome,
+              status_saida: itemSaida.status,
+              status_entrada: itemEntrada.status,
+              observacao_saida: itemSaida.observacao,
+              observacao_entrada: itemEntrada.observacao,
+              motorista_saida: saidaAnterior.motorista_nome ?? '',
+              motorista_entrada: ctx.motoristaNome ?? '',
+            })
+          }
+        }
+        divergenciasDetectadas = divergencias.length > 0 ? divergencias : null
+      }
+    }
+
     return inserir(
       'checklist_registro',
       {
@@ -147,9 +190,7 @@ export function useLancamentos(ctx: ContextoLancamento, aoCriar: () => void | Pr
         motorista_nome: ctx.motoristaNome ?? null,
         tipo: dados.tipo,
         itens: dados.itens,
-        // A comparação automática com o checklist anterior (divergências) ainda não existe —
-        // fica null até construirmos essa lógica.
-        divergencias_detectadas: null,
+        divergencias_detectadas: divergenciasDetectadas,
       },
       'Não foi possível salvar o checklist.',
     )

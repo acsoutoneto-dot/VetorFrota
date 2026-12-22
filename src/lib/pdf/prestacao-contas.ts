@@ -257,8 +257,8 @@ export function montarHtmlPrestacao(d: DadosPrestacaoPDF): string {
   <div class="grid-cab">
     <div><span>Motorista</span><b>${esc(motorista)}</b></div>
     <div><span>Cavalo mecânico</span><b>${esc(periodo.cavalo_placa)}</b></div>
-    <div><span>Reboque 01</span><b>${esc(periodo.reboque01_placa ?? '—')}</b></div>
-    <div><span>Reboque 02</span><b>${esc(periodo.reboque02_placa ?? '—')}</b></div>
+    <div><span>Semirreboque 1</span><b>${esc(periodo.reboque01_placa ?? '—')}</b></div>
+    <div><span>Semirreboque 2</span><b>${esc(periodo.reboque02_placa ?? '—')}</b></div>
     <div><span>Data inicial</span><b>${esc(dataBR(periodo.data_hora_inicial))}</b></div>
     <div><span>Data final</span><b>${esc(dataBR(periodo.data_hora_final))}</b></div>
     <div><span>KM saída</span><b>${esc(formatarKm(periodo.km_saida))}</b></div>

@@ -222,11 +222,11 @@ export default function RelatorioPrestacao() {
             <span className="font-mono font-bold text-slate-900">{periodo.cavalo_placa}</span>
           </div>
           <div>
-            <span className="text-[10px] uppercase font-bold text-slate-500 block">Reboque 01</span>
+            <span className="text-[10px] uppercase font-bold text-slate-500 block">Semirreboque 1</span>
             <span className="font-mono text-slate-800">{periodo.reboque01_placa || '—'}</span>
           </div>
           <div>
-            <span className="text-[10px] uppercase font-bold text-slate-500 block">Reboque 02</span>
+            <span className="text-[10px] uppercase font-bold text-slate-500 block">Semirreboque 2</span>
             <span className="font-mono text-slate-800">{periodo.reboque02_placa || '—'}</span>
           </div>
 

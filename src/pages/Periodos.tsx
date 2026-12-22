@@ -84,7 +84,7 @@ export default function Periodos() {
       return
     }
     if (reboque01Placa && reboque01Placa === reboque02Placa) {
-      toast.error('Reboque 01 e Reboque 02 não podem ser o mesmo veículo.')
+      toast.error('Semirreboque 1 e Semirreboque 2 não podem ser o mesmo veículo.')
       return
     }
 
@@ -201,7 +201,7 @@ export default function Periodos() {
 
                 <div className="space-y-1">
                   <Label htmlFor="per-reb1" className="text-xs">
-                    Reboque 01
+                    Semirreboque 1
                   </Label>
                   <Select value={reboque01Placa} onValueChange={setReboque01Placa}>
                     <SelectTrigger id="per-reb1" className="h-9 text-xs font-mono">
@@ -219,7 +219,7 @@ export default function Periodos() {
 
                 <div className="space-y-1">
                   <Label htmlFor="per-reb2" className="text-xs">
-                    Reboque 02
+                    Semirreboque 2
                   </Label>
                   <Select value={reboque02Placa} onValueChange={setReboque02Placa}>
                     <SelectTrigger id="per-reb2" className="h-9 text-xs font-mono">

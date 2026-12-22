@@ -49,6 +49,7 @@ import { toast } from 'sonner'
 import { FormLancamentoDialog } from '@/components/periodos/FormLancamentoDialog'
 import { ITENS_CHECKLIST } from '@/hooks/use-lancamentos'
 import type { ItemChecklistPreenchido } from '@/types'
+import { POSICOES_PNEU } from '@/lib/pneus'
 
 export default function PeriodoDetalhe() {
   const { id } = useParams<{ id: string }>()
@@ -184,6 +185,17 @@ export default function PeriodoDetalhe() {
   const temRessalvas = (periodo.observacoes_cavalo ?? '').includes('Ressalvas no fechamento:')
   const periodoAberto = periodo.status === 'aberto'
   const hoje = new Date().toISOString().slice(0, 10)
+  // Placas do conjunto deste período — usado no lançamento de movimentação de pneu,
+  // pra não deixar digitar placa de qualquer jeito (e pra não confundir reboque 1 com 2).
+  const placasConjunto: { valor: string; rotulo: string }[] = [
+    cavalo ? { valor: cavalo.placa, rotulo: `Cavalo Mecânico — ${cavalo.placa}` } : null,
+    periodo.reboque01_placa
+      ? { valor: periodo.reboque01_placa, rotulo: `Semirreboque 1 — ${periodo.reboque01_placa}` }
+      : null,
+    periodo.reboque02_placa
+      ? { valor: periodo.reboque02_placa, rotulo: `Semirreboque 2 — ${periodo.reboque02_placa}` }
+      : null,
+  ].filter((x): x is { valor: string; rotulo: string } => x !== null)
 
   return (
     <div className="space-y-6">
@@ -1151,10 +1163,33 @@ export default function PeriodoDetalhe() {
                       { valor: 'outro', rotulo: 'Outro' },
                     ],
                   },
-                  { id: 'posicao_anterior', label: 'Posição Anterior (ex: Dianteiro Esq.)' },
-                  { id: 'posicao_atual', label: 'Posição Atual' },
-                  { id: 'placa_anterior', label: 'Placa Anterior (se trocou de veículo)' },
-                  { id: 'placa_atual', label: 'Placa Atual', valorInicial: cavalo?.placa ?? '' },
+                  {
+                    id: 'placa_anterior',
+                    label: 'Placa Anterior (de onde saiu — deixe em branco se não trocou de veículo)',
+                    tipo: 'select',
+                    opcoes: placasConjunto.map((p) => ({ valor: p.valor, rotulo: p.rotulo })),
+                  },
+                  {
+                    id: 'posicao_anterior',
+                    label: 'Posição Anterior (de onde saiu)',
+                    tipo: 'select',
+                    opcoes: POSICOES_PNEU.map((p) => ({ valor: p, rotulo: p })),
+                  },
+                  {
+                    id: 'placa_atual',
+                    label: 'Placa Atual (para onde foi)',
+                    tipo: 'select',
+                    obrigatorio: true,
+                    valorInicial: cavalo?.placa ?? '',
+                    opcoes: placasConjunto.map((p) => ({ valor: p.valor, rotulo: p.rotulo })),
+                  },
+                  {
+                    id: 'posicao_atual',
+                    label: 'Posição Atual (para onde foi)',
+                    tipo: 'select',
+                    obrigatorio: true,
+                    opcoes: POSICOES_PNEU.map((p) => ({ valor: p, rotulo: p })),
+                  },
                   { id: 'km_no_momento', label: 'KM no Momento', tipo: 'numero', passo: '1' },
                   { id: 'observacao', label: 'Observação' },
                 ]}
@@ -1358,7 +1393,7 @@ export default function PeriodoDetalhe() {
               {periodo.reboque01_placa && (
                 <div className="p-3 bg-slate-50 rounded border">
                   <span className="font-bold text-slate-900 block">
-                    Observação do Reboque 01 ({periodo.reboque01_placa}):
+                    Observação do Semirreboque 1 ({periodo.reboque01_placa}):
                   </span>
                   <p className="mt-1 text-slate-600">
                     {periodo.observacoes_reboque01 || 'Nenhuma observação registrada.'}
@@ -1369,7 +1404,7 @@ export default function PeriodoDetalhe() {
               {periodo.reboque02_placa && (
                 <div className="p-3 bg-slate-50 rounded border">
                   <span className="font-bold text-slate-900 block">
-                    Observação do Reboque 02 ({periodo.reboque02_placa}):
+                    Observação do Semirreboque 2 ({periodo.reboque02_placa}):
                   </span>
                   <p className="mt-1 text-slate-600">
                     {periodo.observacoes_reboque02 || 'Nenhuma observação registrada.'}
