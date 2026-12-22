@@ -2,7 +2,8 @@ import React, { useState } from 'react'
 import {
   CheckCircle2,
   Edit3,
-  Camera,
+  Wallet,
+  XCircle,
   Fuel,
   Droplets,
   Receipt,
@@ -28,10 +29,12 @@ import {
 } from '@/components/ui/dialog'
 import { formatarMoeda } from '@/lib/calculos'
 import { toast } from 'sonner'
+import { dataBR } from '@/lib/datas'
+import { BotaoComprovante } from '@/components/periodos/BotaoComprovante'
 
 export default function Conferencia() {
   const { nome } = usePapel()
-  const { carregando, erro, itens: filaItens, confirmarSemAlterar, corrigirEConfirmar } =
+  const { carregando, erro, itens: filaItens, confirmarSemAlterar, corrigirEConfirmar, cancelar } =
     useFilaConferencia()
 
   // Estado do Modal de Edição & Correção
@@ -41,8 +44,24 @@ export default function Conferencia() {
   const [motivoCorrecao, setMotivoCorrecao] = useState('')
   const [salvando, setSalvando] = useState(false)
 
-  // Visualizador de foto
-  const [fotoVisualizar, setFotoVisualizar] = useState<string | null>(null)
+  // Cancelamento: nada é apagado, e o motivo é obrigatório (o banco também exige).
+  const [itemCancelar, setItemCancelar] = useState<ItemFilaConferencia | null>(null)
+  const [motivoCancelar, setMotivoCancelar] = useState('')
+
+  const handleCancelar = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!itemCancelar) return
+    setSalvando(true)
+    const res = await cancelar(itemCancelar.tipo, itemCancelar.id, motivoCancelar.trim())
+    setSalvando(false)
+    if (!res.ok) {
+      toast.error(res.erro || 'Não foi possível cancelar.')
+      return
+    }
+    toast.success('Lançamento cancelado.')
+    setItemCancelar(null)
+    setMotivoCancelar('')
+  }
 
   const abrirCorrecao = (item: ItemFilaConferencia) => {
     setItemEdicao(item)
@@ -90,6 +109,7 @@ export default function Conferencia() {
     diesel: <Fuel className="w-5 h-5 text-amber-600" />,
     arla: <Droplets className="w-5 h-5 text-sky-600" />,
     despesa: <Receipt className="w-5 h-5 text-cyan-600" />,
+    adiantamento: <Wallet className="w-5 h-5 text-emerald-600" />,
     viagem: <Truck className="w-5 h-5 text-slate-700" />,
     pneu: <Disc className="w-5 h-5 text-rose-600" />,
   }
@@ -123,9 +143,8 @@ export default function Conferencia() {
         <AlertCircle className="w-4 h-4 text-amber-600 mt-0.5 flex-shrink-0" />
         <div>
           <strong>Conferência manda para o livro de custos:</strong> ao confirmar (com ou sem
-          correção), o lançamento vira linha do livro de custos automaticamente. Ainda não há
-          coluna no banco para o diff da correção — o motivo informado aqui aparece só no aviso de
-          confirmação, por enquanto.
+          correção), o lançamento vira linha do livro de custos automaticamente. Nada é apagado: cancelar
+          exige um motivo.
         </div>
       </div>
 
@@ -167,7 +186,11 @@ export default function Conferencia() {
                         className="text-[10px] bg-slate-100 text-slate-700"
                       >
                         Origem:{' '}
-                        {item.origem === 'lido_ia_foto' ? 'Foto lida por IA' : 'Digitado motorista'}
+                        {item.origem === 'lido_ia_foto'
+                          ? 'Foto lida por IA'
+                          : item.origem === 'lancado_gestor'
+                            ? 'Lançado pela equipe'
+                            : 'Digitado pelo motorista'}
                       </Badge>
                     </div>
 
@@ -178,29 +201,14 @@ export default function Conferencia() {
                         Lançado por: <strong className="text-slate-600">{item.criado_por}</strong>
                       </span>
                       <span>•</span>
-                      <span>Data: {item.data}</span>
+                      <span>Data: {dataBR(item.data)}</span>
                       <span>•</span>
                       <span>Horário: {new Date(item.criado_em).toLocaleTimeString('pt-BR')}</span>
                     </div>
 
-                    {item.foto_comprovante ? (
-                      <div className="pt-1.5 flex items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-6 text-[11px] text-amber-700 border-amber-300 bg-amber-50/50 hover:bg-amber-100 flex items-center gap-1"
-                          onClick={() => setFotoVisualizar(item.foto_comprovante || null)}
-                        >
-                          <Camera className="w-3 h-3 text-amber-600" />
-                          Ver Comprovante Anexo (Foto)
-                        </Button>
-                      </div>
-                    ) : (
-                      <span className="text-[11px] text-rose-600 font-semibold block pt-1">
-                        ⚠️ Atenção: Lançamento enviado sem comprovante anexo.
-                      </span>
-                    )}
+                    <div className="pt-1.5">
+                      <BotaoComprovante caminho={item.foto_comprovante} />
+                    </div>
                   </div>
                 </div>
 
@@ -215,7 +223,7 @@ export default function Conferencia() {
                     </div>
                   )}
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button
                       size="sm"
                       className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs h-8 shadow-sm"
@@ -234,6 +242,17 @@ export default function Conferencia() {
                       <Edit3 className="w-3.5 h-3.5 mr-1" />
                       Corrigir e confirmar
                     </Button>
+                    {item.tipo !== 'pneu' && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-xs h-8 text-rose-700"
+                        onClick={() => setItemCancelar(item)}
+                      >
+                        <XCircle className="w-3.5 h-3.5 mr-1" />
+                        Cancelar
+                      </Button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -321,21 +340,29 @@ export default function Conferencia() {
         </DialogContent>
       </Dialog>
 
-      {/* Modal de Visualização de Foto em Alta Resolução */}
-      <Dialog open={Boolean(fotoVisualizar)} onOpenChange={() => setFotoVisualizar(null)}>
-        <DialogContent className="max-w-lg p-3">
+      <Dialog open={Boolean(itemCancelar)} onOpenChange={(o) => !o && setItemCancelar(null)}>
+        <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-sm">Comprovante Original Enviado</DialogTitle>
+            <DialogTitle className="text-base font-bold">Cancelar lançamento</DialogTitle>
+            <DialogDescription className="text-xs">
+              {itemCancelar?.titulo}. O lançamento sai do acerto, mas continua no histórico.
+            </DialogDescription>
           </DialogHeader>
-          {fotoVisualizar && (
-            <div className="overflow-hidden rounded-lg border bg-black flex items-center justify-center max-h-[70vh]">
-              <img
-                src={fotoVisualizar}
-                alt="Comprovante de despesa ou nota fiscal"
-                className="w-full h-auto object-contain"
-              />
-            </div>
-          )}
+          <form onSubmit={handleCancelar} className="space-y-3">
+            <Label htmlFor="motivo-cancelar" className="text-xs font-semibold">
+              Motivo
+            </Label>
+            <Input
+              id="motivo-cancelar"
+              value={motivoCancelar}
+              onChange={(e) => setMotivoCancelar(e.target.value)}
+              placeholder="Ex.: lançado duas vezes"
+              required
+            />
+            <Button type="submit" variant="destructive" disabled={salvando} className="w-full">
+              {salvando ? 'Cancelando…' : 'Cancelar lançamento'}
+            </Button>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

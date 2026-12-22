@@ -21,6 +21,7 @@ import {
   checklistParaApp,
   movimentacaoPneuParaApp,
 } from '@/lib/supabase/mappers'
+import { hojeLocal } from '@/lib/datas'
 import type {
   PeriodoViagens,
   Motorista,
@@ -33,6 +34,7 @@ import type {
   DiariaDia,
   ChecklistRegistro,
   MovimentacaoPneuLancamento,
+  CalculoAcertoResultado,
 } from '@/types'
 
 export interface EmpresaResumo {
@@ -50,7 +52,7 @@ export function mensagemErroSupabase(error: unknown, fallback: string): string {
   return fallback
 }
 
-async function carregarEmpresaAtiva(empresaIdDoPapel: string | null): Promise<EmpresaResumo | null> {
+export async function carregarEmpresaAtiva(empresaIdDoPapel: string | null): Promise<EmpresaResumo | null> {
   if (empresaIdDoPapel) {
     const { data } = await supabase
       .from('empresa')
@@ -90,10 +92,12 @@ export function usePeriodos() {
     try {
       const empresa = await carregarEmpresaAtiva(empresaId)
       setEmpresaAtiva(empresa)
+      if (!empresa) throw new Error('sem empresa')
 
       const { data: periodosData, error: errPer } = await supabase
         .from('periodo_viagens')
         .select('*')
+        .eq('empresa_id', empresa.id)
         .order('criado_em', { ascending: false })
       if (errPer) throw errPer
       setPeriodos((periodosData ?? []).map(periodoParaApp))
@@ -101,6 +105,7 @@ export function usePeriodos() {
       const { data: motoristasData, error: errMot } = await supabase
         .from('motorista')
         .select('id, empresa_id, codigo, apelido, ativo')
+        .eq('empresa_id', empresa.id)
         .order('codigo')
       if (errMot) throw errMot
       setMotoristas((motoristasData ?? []).map((m) => motoristaParaApp(m as never)))
@@ -110,6 +115,7 @@ export function usePeriodos() {
         .select(
           'id, empresa_id, placa, apelido, tipo, identificacao, media_referencia_kml, tolerancia_percentual, limite_tempo_carga_horas, limite_tempo_descarga_horas, ativo',
         )
+        .eq('empresa_id', empresa.id)
         .order('placa')
       if (errVei) throw errVei
       setVeiculos((veiculosData ?? []).map((v) => caminhaoParaApp(v as never)))
@@ -134,6 +140,7 @@ export function usePeriodos() {
       km_saida: number
       tanque_cheio_saida: boolean
       saldo_anterior?: number
+      data_inicial?: string
     }): Promise<{ ok: boolean; periodoId?: string; erro?: string }> => {
       if (!empresaAtiva) {
         return { ok: false, erro: 'Não foi possível identificar a empresa do período.' }
@@ -150,6 +157,9 @@ export function usePeriodos() {
           km_saida: dados.km_saida,
           tanque_cheio_saida: dados.tanque_cheio_saida,
           saldo_anterior: dados.saldo_anterior || 0,
+          ...(dados.data_inicial && dados.data_inicial !== hojeLocal()
+            ? { data_hora_inicial: new Date(`${dados.data_inicial}T08:00:00`).toISOString() }
+            : {}),
           status: 'aberto',
         })
         .select('id')
@@ -215,6 +225,36 @@ export function usePeriodos() {
   }
 }
 
+type LinhaAcerto = {
+  saldo_anterior: number
+  total_adiantamentos: number
+  credito: number
+  total_diarias: number
+  total_despesas: number
+  total_combustivel_pago_motorista: number
+  total_abater: number
+  resultado: number
+  texto: string
+}
+
+function acertoParaApp(l: LinhaAcerto | undefined): CalculoAcertoResultado | null {
+  if (!l) return null
+  const resultado = Number(l.resultado)
+  return {
+    saldo_anterior: Number(l.saldo_anterior),
+    soma_adiantamentos: Number(l.total_adiantamentos),
+    credito_viagem: Number(l.credito),
+    total_diarias: Number(l.total_diarias),
+    total_despesas: Number(l.total_despesas),
+    combustivel_motorista: Number(l.total_combustivel_pago_motorista), // diesel + ARLA
+    arla_motorista: 0,
+    total_a_abater: Number(l.total_abater),
+    resultado,
+    tipo_resultado: resultado > 0 ? 'sobra_motorista' : resultado < 0 ? 'empresa_paga' : 'zerado',
+    resultado_texto: l.texto,
+  }
+}
+
 export interface PeriodoDetalheResultado {
   carregando: boolean
   erro: boolean
@@ -228,11 +268,14 @@ export interface PeriodoDetalheResultado {
   diarias: DiariaDia[]
   checklists: ChecklistRegistro[]
   movimentacoesPneu: MovimentacaoPneuLancamento[]
+  /** Calculado pelo banco (acerto_periodo) — só lançamentos conferidos. */
+  acerto: CalculoAcertoResultado | null
   podeReabrir: boolean
   fecharPeriodo: (dados: {
     km_chegada: number
     tanque_cheio_chegada: boolean
     ressalvas?: string
+    data_final?: string
   }) => Promise<{ ok: boolean; erro?: string }>
   reabrirPeriodo: (motivo: string) => Promise<{ ok: boolean; erro?: string }>
   recarregar: () => Promise<void>
@@ -253,6 +296,7 @@ export function usePeriodoDetalhe(periodoId: string | undefined): PeriodoDetalhe
   const [diarias, setDiarias] = useState<DiariaDia[]>([])
   const [checklists, setChecklists] = useState<ChecklistRegistro[]>([])
   const [movimentacoesPneu, setMovimentacoesPneu] = useState<MovimentacaoPneuLancamento[]>([])
+  const [acerto, setAcerto] = useState<CalculoAcertoResultado | null>(null)
 
   const carregar = useCallback(async () => {
     if (!periodoId) {
@@ -292,6 +336,7 @@ export function usePeriodoDetalhe(periodoId: string | undefined): PeriodoDetalhe
         { data: diariasData, error: errDiarias },
         { data: checklistsData, error: errChecklists },
         { data: pneusData, error: errPneus },
+        { data: acertoData, error: errAcerto },
       ] = await Promise.all([
         supabase.from('viagem_carga').select('*').eq('periodo_id', periodoId).order('data'),
         supabase.from('abastecimento_diesel').select('*').eq('periodo_id', periodoId).order('data'),
@@ -309,6 +354,7 @@ export function usePeriodoDetalhe(periodoId: string | undefined): PeriodoDetalhe
           .select('*')
           .eq('periodo_id', periodoId)
           .order('data'),
+        supabase.rpc('acerto_periodo', { p_periodo: periodoId }),
       ])
       const erros = [
         errViagens,
@@ -319,6 +365,7 @@ export function usePeriodoDetalhe(periodoId: string | undefined): PeriodoDetalhe
         errDiarias,
         errChecklists,
         errPneus,
+        errAcerto,
       ].filter(Boolean)
       if (erros.length) throw erros[0]
 
@@ -330,6 +377,7 @@ export function usePeriodoDetalhe(periodoId: string | undefined): PeriodoDetalhe
       setDiarias((diariasData ?? []).map(diariaDiaParaApp))
       setChecklists((checklistsData ?? []).map(checklistParaApp))
       setMovimentacoesPneu((pneusData ?? []).map(movimentacaoPneuParaApp))
+      setAcerto(acertoParaApp(acertoData?.[0]))
     } catch {
       setErro(true)
     } finally {
@@ -348,6 +396,7 @@ export function usePeriodoDetalhe(periodoId: string | undefined): PeriodoDetalhe
       km_chegada: number
       tanque_cheio_chegada: boolean
       ressalvas?: string
+      data_final?: string
     }): Promise<{ ok: boolean; erro?: string }> => {
       if (!periodoId) return { ok: false, erro: 'Período não encontrado.' }
       const observacoes = dados.ressalvas
@@ -361,7 +410,10 @@ export function usePeriodoDetalhe(periodoId: string | undefined): PeriodoDetalhe
         .update({
           km_chegada: dados.km_chegada,
           tanque_cheio_chegada: dados.tanque_cheio_chegada,
-          data_hora_final: new Date().toISOString(),
+          data_hora_final:
+            dados.data_final && dados.data_final !== hojeLocal()
+              ? new Date(`${dados.data_final}T18:00:00`).toISOString()
+              : new Date().toISOString(),
           status: 'fechado',
           observacoes_cavalo: observacoes ?? null,
         })
@@ -419,6 +471,7 @@ export function usePeriodoDetalhe(periodoId: string | undefined): PeriodoDetalhe
     diarias,
     checklists,
     movimentacoesPneu,
+    acerto,
     podeReabrir,
     fecharPeriodo,
     reabrirPeriodo,

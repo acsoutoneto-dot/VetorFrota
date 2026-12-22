@@ -1,6 +1,6 @@
 // Tela de acesso — login por e-mail e senha (Supabase Auth).
 // Um único acesso por transportadora, como combinado.
-// Depois de entrar, navega pelo papel: cliente vai ao Painel, equipe ao Console.
+// Depois de entrar, navega pelo papel: cliente vai ao Início, equipe ao Console.
 
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -33,7 +33,7 @@ export default function TelaLogin() {
       if (error) throw error
 
       // Papel vem de usuario_app (RLS libera a própria linha). Sem registro,
-      // cai no Painel do cliente — comportamento seguro por padrão.
+      // cai no Início — comportamento seguro por padrão.
       const { data: usuario } = await supabase
         .from('usuario_app')
         .select('acesso')
@@ -43,7 +43,7 @@ export default function TelaLogin() {
       if (usuario?.acesso === 'equipe') {
         navigate('/console', { replace: true })
       } else {
-        navigate('/painel', { replace: true })
+        navigate('/inicio', { replace: true })
       }
     } catch {
       setErro('E-mail ou senha incorretos. Tente novamente.')

@@ -10,20 +10,16 @@ import {
   Wallet,
   Disc,
   ClipboardCheck,
-  MessageSquare,
   ArrowLeft,
   CheckCircle2,
   Printer,
-  FolderArchive,
   AlertTriangle,
   RotateCcw,
-  FileSpreadsheet,
 } from 'lucide-react'
 import { usePeriodoDetalhe } from '@/hooks/use-periodos'
 import { usePapel } from '@/hooks/use-papel'
 import { useLancamentos } from '@/hooks/use-lancamentos'
 import {
-  calcularAcertoPeriodo,
   calcularAnaliticoPeriodo,
   calcularTemposViagem,
   formatarMoeda,
@@ -50,6 +46,15 @@ import { FormLancamentoDialog } from '@/components/periodos/FormLancamentoDialog
 import { ITENS_CHECKLIST } from '@/hooks/use-lancamentos'
 import type { ItemChecklistPreenchido } from '@/types'
 import { POSICOES_PNEU } from '@/lib/pneus'
+import { dataBR, hojeLocal } from '@/lib/datas'
+import { alertasDoPeriodo } from '@/lib/alertas'
+import { BotaoComprovante } from '@/components/periodos/BotaoComprovante'
+
+const ROTULO_SITUACAO = {
+  a_conferir: 'A conferir',
+  conferido: 'Conferido',
+  cancelado: 'Cancelado',
+} as const
 
 export default function PeriodoDetalhe() {
   const { id } = useParams<{ id: string }>()
@@ -68,6 +73,7 @@ export default function PeriodoDetalhe() {
     diarias: diariasPeriodo,
     movimentacoesPneu: pneusPeriodo,
     checklists: checklistsPeriodo,
+    acerto,
     podeReabrir,
     fecharPeriodo,
     reabrirPeriodo,
@@ -81,6 +87,7 @@ export default function PeriodoDetalhe() {
   const [kmChegada, setKmChegada] = useState('')
   const [tanqueCheioChegada, setTanqueCheioChegada] = useState(true)
   const [ressalvas, setRessalvas] = useState('')
+  const [dataFinal, setDataFinal] = useState(hojeLocal())
   const [salvandoFechamento, setSalvandoFechamento] = useState(false)
 
   // Estados do Modal de Reabertura
@@ -94,7 +101,7 @@ export default function PeriodoDetalhe() {
     criarArla,
     criarDespesa,
     criarAdiantamento,
-    criarDiaria,
+    criarDiarias,
     criarViagem,
     criarChecklist,
     criarMovimentacaoPneu,
@@ -127,7 +134,7 @@ export default function PeriodoDetalhe() {
     )
   }
 
-  if (!periodo) {
+  if (!periodo || !acerto) {
     return (
       <div className="p-8 text-center space-y-4">
         <h2 className="text-xl font-bold">Período de viagens não encontrado.</h2>
@@ -135,15 +142,6 @@ export default function PeriodoDetalhe() {
       </div>
     )
   }
-
-  const acerto = calcularAcertoPeriodo({
-    periodo,
-    adiantamentos: adiantamentosPeriodo,
-    diarias: diariasPeriodo,
-    despesas: despesasPeriodo,
-    diesel: dieselPeriodo,
-    arla: arlaPeriodo,
-  })
 
   const analitico = calcularAnaliticoPeriodo({
     periodo,
@@ -153,11 +151,16 @@ export default function PeriodoDetalhe() {
 
   const handleFecharPeriodo = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (Number(kmChegada) <= periodo.km_saida) {
+      toast.error('O KM de chegada precisa ser maior que o KM de saída.')
+      return
+    }
     setSalvandoFechamento(true)
     const res = await fecharPeriodo({
       km_chegada: Number(kmChegada),
       tanque_cheio_chegada: tanqueCheioChegada,
       ressalvas: ressalvas.trim() || undefined,
+      data_final: dataFinal,
     })
     setSalvandoFechamento(false)
     if (!res.ok) {
@@ -184,7 +187,22 @@ export default function PeriodoDetalhe() {
 
   const temRessalvas = (periodo.observacoes_cavalo ?? '').includes('Ressalvas no fechamento:')
   const periodoAberto = periodo.status === 'aberto'
-  const hoje = new Date().toISOString().slice(0, 10)
+  const hoje = hojeLocal()
+  const pastaFoto = { empresaId: periodo.empresa_id, periodoId: periodo.id }
+  const pendentes = [
+    ...dieselPeriodo,
+    ...arlaPeriodo,
+    ...despesasPeriodo,
+    ...adiantamentosPeriodo,
+  ].filter((l) => l.situacao === 'a_conferir').length
+  const alertas = alertasDoPeriodo({
+    periodo,
+    viagens: viagensPeriodo,
+    diesel: dieselPeriodo,
+    arla: arlaPeriodo,
+    despesas: despesasPeriodo,
+    pneus: pneusPeriodo,
+  })
   // Placas do conjunto deste período — usado no lançamento de movimentação de pneu,
   // pra não deixar digitar placa de qualquer jeito (e pra não confundir reboque 1 com 2).
   const placasConjunto: { valor: string; rotulo: string }[] = [
@@ -299,6 +317,29 @@ export default function PeriodoDetalhe() {
                 </DialogHeader>
 
                 <form onSubmit={handleFecharPeriodo} className="space-y-3 pt-2">
+                  {pendentes > 0 && (
+                    <p className="rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+                      {pendentes} lançamento{pendentes > 1 ? 's' : ''} ainda sem conferência.{' '}
+                      <Link to="/conferencia" className="font-bold underline">
+                        Confira antes
+                      </Link>
+                      : o que não foi conferido fica fora do acerto.
+                    </p>
+                  )}
+                  <div className="space-y-1">
+                    <Label htmlFor="data-cheg" className="text-xs font-semibold">
+                      Data de Chegada
+                    </Label>
+                    <Input
+                      id="data-cheg"
+                      type="date"
+                      max={hojeLocal()}
+                      value={dataFinal}
+                      onChange={(e) => setDataFinal(e.target.value)}
+                      required
+                      className="h-9 text-xs font-mono"
+                    />
+                  </div>
                   <div className="space-y-1">
                     <Label htmlFor="km-cheg" className="text-xs font-semibold">
                       KM de Chegada (Odômetro)
@@ -345,7 +386,7 @@ export default function PeriodoDetalhe() {
                   <DialogFooter className="pt-2">
                     <Button
                       type="submit"
-                      disabled={salvandoFechamento}
+                      disabled={salvandoFechamento || pendentes > 0}
                       className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs"
                     >
                       {salvandoFechamento ? 'Fechando…' : 'Confirmar Fechamento'}
@@ -405,13 +446,30 @@ export default function PeriodoDetalhe() {
         </div>
       </div>
 
+      {alertas.length > 0 && (
+        <section
+          aria-label="Pontos para conferir"
+          className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"
+        >
+          <h2 className="font-bold flex items-center gap-1.5">
+            <AlertTriangle className="w-4 h-4" />
+            Pontos para conferir ({alertas.length})
+          </h2>
+          <ul className="mt-2 list-disc pl-5 space-y-1">
+            {alertas.map((a) => (
+              <li key={a}>{a}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* Cartão de Resumo Financeiro e Analítico */}
       <div className="grid lg:grid-cols-12 gap-4">
         {/* Bloco 7.1: Acerto Financeiro */}
         <Card className="lg:col-span-7 border-slate-200 shadow-sm">
           <CardHeader className="p-4 pb-2">
             <CardTitle className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center justify-between">
-              <span>Acerto Financeiro (Seção 7.1)</span>
+              <span>Acerto Financeiro</span>
               <span className="font-mono text-[11px] text-slate-400">
                 Crédito: {formatarMoeda(acerto.credito_viagem)} − Abater:{' '}
                 {formatarMoeda(acerto.total_a_abater)}
@@ -484,7 +542,7 @@ export default function PeriodoDetalhe() {
         <Card className="lg:col-span-5 border-slate-200 shadow-sm">
           <CardHeader className="p-4 pb-2">
             <CardTitle className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Dados Analíticos da Viagem (Seção 7.2)
+              Dados Analíticos da Viagem
             </CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-1 space-y-3">
@@ -494,13 +552,15 @@ export default function PeriodoDetalhe() {
                   {analitico.rotulo_media}
                 </div>
                 <div className="text-2xl font-black font-mono text-slate-900">
-                  {analitico.media_kml.toFixed(2)}{' '}
+                  {analitico.media_kml > 0 ? formatarNumeroBR(analitico.media_kml) : '—'}{' '}
                   <span className="text-sm font-normal text-slate-500">km/L</span>
                 </div>
               </div>
               <div className="text-right">
                 <span className="text-xs font-semibold text-slate-700 block">
-                  Ref: {cavalo?.media_referencia_kml?.toFixed(2) || '2.45'} km/L
+                  {cavalo?.media_referencia_kml
+                    ? `Ref: ${formatarNumeroBR(cavalo.media_referencia_kml)} km/L`
+                    : 'Sem referência cadastrada'}
                 </span>
                 {analitico.variacao_referencia_percentual !== undefined && (
                   <span
@@ -533,7 +593,7 @@ export default function PeriodoDetalhe() {
         </Card>
       </div>
 
-      {/* 10 Abas Detalhadas com Todos os Lançamentos e Provas */}
+      {/* Abas Detalhadas com Todos os Lançamentos e Provas */}
       <Tabs defaultValue="viagens" className="space-y-4">
         <TabsList className="bg-slate-200/80 p-1 flex flex-wrap h-auto gap-1">
           <TabsTrigger value="viagens" className="text-xs font-semibold">
@@ -572,10 +632,6 @@ export default function PeriodoDetalhe() {
             <FileText className="w-3.5 h-3.5 mr-1" />
             Observações
           </TabsTrigger>
-          <TabsTrigger value="documentos" className="text-xs font-semibold">
-            <FolderArchive className="w-3.5 h-3.5 mr-1" />
-            Documentos & Drive
-          </TabsTrigger>
         </TabsList>
 
         {/* 1. VIAGENS COM HORÁRIOS DE CARGA E DESCARGA */}
@@ -583,6 +639,7 @@ export default function PeriodoDetalhe() {
           {periodoAberto && (
             <div className="flex justify-end">
               <FormLancamentoDialog
+                pastaFoto={pastaFoto}
                 tituloBotao="Lançar Viagem (NF-e)"
                 tituloModal="Lançar Viagem / Nota Fiscal"
                 descricao="O valor da carga é só para registro — ele nunca entra no acerto financeiro do motorista."
@@ -602,6 +659,8 @@ export default function PeriodoDetalhe() {
                   { id: 'saida_base_carregado', label: 'Saída da Base Carregado', tipo: 'data_hora' },
                   { id: 'chegada_destino_descarregar', label: 'Chegada no Destino', tipo: 'data_hora' },
                   { id: 'termino_descarregamento', label: 'Término da Descarga', tipo: 'data_hora' },
+                  { id: 'chave_acesso_nfe', label: 'Chave da NF-e (44 números, opcional)' },
+                  { id: 'foto_comprovante', label: 'Foto da nota (ou PDF)', tipo: 'foto' },
                 ]}
                 onSalvar={(v) =>
                   criarViagem({
@@ -618,6 +677,8 @@ export default function PeriodoDetalhe() {
                     saida_base_carregado: v.saida_base_carregado || undefined,
                     chegada_destino_descarregar: v.chegada_destino_descarregar || undefined,
                     termino_descarregamento: v.termino_descarregamento || undefined,
+                    chave_acesso_nfe: v.chave_acesso_nfe?.replace(/\D/g, '') || undefined,
+                    foto_comprovante: v.foto_comprovante || undefined,
                   })
                 }
               />
@@ -669,7 +730,11 @@ export default function PeriodoDetalhe() {
                           variant={tempos.carga_acima_do_limite ? 'destructive' : 'outline'}
                           className="text-[10px]"
                         >
-                          {tempos.carga_acima_do_limite ? 'Excedeu Limite' : 'No Prazo'}
+                          {!v.chegada_base_carregar
+                            ? 'Sem horário'
+                            : tempos.carga_acima_do_limite
+                              ? 'Excedeu Limite'
+                              : 'No Prazo'}
                         </Badge>
                       </div>
                       <div className="mt-1 space-y-0.5 text-[11px]">
@@ -683,7 +748,7 @@ export default function PeriodoDetalhe() {
                           Saída:{' '}
                           {v.saida_base_carregado
                             ? new Date(v.saida_base_carregado).toLocaleString('pt-BR')
-                            : 'Em andamento...'}
+                            : '—'}
                         </div>
                         <div className="font-mono font-bold pt-1">
                           Tempo total: {tempos.tempo_carga_texto || '—'} (Limite:{' '}
@@ -706,7 +771,11 @@ export default function PeriodoDetalhe() {
                           variant={tempos.descarga_acima_do_limite ? 'destructive' : 'outline'}
                           className="text-[10px]"
                         >
-                          {tempos.descarga_acima_do_limite ? 'Excedeu Limite' : 'No Prazo'}
+                          {!v.chegada_destino_descarregar
+                            ? 'Sem horário'
+                            : tempos.descarga_acima_do_limite
+                              ? 'Excedeu Limite'
+                              : 'No Prazo'}
                         </Badge>
                       </div>
                       <div className="mt-1 space-y-0.5 text-[11px]">
@@ -720,7 +789,7 @@ export default function PeriodoDetalhe() {
                           Término:{' '}
                           {v.termino_descarregamento
                             ? new Date(v.termino_descarregamento).toLocaleString('pt-BR')
-                            : 'Em andamento...'}
+                            : '—'}
                         </div>
                         <div className="font-mono font-bold pt-1">
                           Tempo total: {tempos.tempo_descarga_texto || '—'} (Limite:{' '}
@@ -740,6 +809,7 @@ export default function PeriodoDetalhe() {
           {periodoAberto && (
             <div className="flex justify-end">
               <FormLancamentoDialog
+                pastaFoto={pastaFoto}
                 tituloBotao="Lançar Diesel"
                 tituloModal="Lançar Abastecimento de Diesel"
                 corBotao="bg-amber-500 hover:bg-amber-600 text-slate-950"
@@ -763,6 +833,7 @@ export default function PeriodoDetalhe() {
                     ],
                   },
                   { id: 'tanque_cheio', label: 'Encheu o tanque', tipo: 'checkbox' },
+                  { id: 'foto_comprovante', label: 'Foto do comprovante (ou PDF)', tipo: 'foto' },
                 ]}
                 onSalvar={(v) =>
                   criarDiesel({
@@ -774,12 +845,13 @@ export default function PeriodoDetalhe() {
                     valor_total: Number(v.valor_total) || 0,
                     tanque_cheio: v.tanque_cheio === 'true',
                     pago_por: (v.pago_por as 'empresa' | 'motorista') || 'empresa',
+                    foto_comprovante: v.foto_comprovante || undefined,
                   })
                 }
               />
             </div>
           )}
-          <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
+          <div className="bg-white border rounded-xl overflow-x-auto shadow-sm">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-600 border-b">
                 <tr>
@@ -791,12 +863,13 @@ export default function PeriodoDetalhe() {
                   <th className="py-2.5 px-3">Total</th>
                   <th className="py-2.5 px-3">Pago Por</th>
                   <th className="py-2.5 px-3">Situação</th>
+                  <th className="py-2.5 px-3">Comprovante</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-mono">
                 {dieselPeriodo.map((d) => (
                   <tr key={d.id} className="hover:bg-slate-50/50">
-                    <td className="py-2.5 px-3 text-slate-700">{d.data}</td>
+                    <td className="py-2.5 px-3 text-slate-700">{dataBR(d.data)}</td>
                     <td className="py-2.5 px-3 font-sans font-medium text-slate-900">
                       {d.posto_nome}
                     </td>
@@ -826,8 +899,11 @@ export default function PeriodoDetalhe() {
                             : 'bg-amber-100 text-amber-800'
                         }
                       >
-                        {d.situacao === 'conferido' ? 'Conferido' : 'A Conferir'}
+                        {ROTULO_SITUACAO[d.situacao]}
                       </Badge>
+                    </td>
+                    <td className="py-2.5 px-3 font-sans">
+                      <BotaoComprovante caminho={d.foto_comprovante} />
                     </td>
                   </tr>
                 ))}
@@ -841,6 +917,7 @@ export default function PeriodoDetalhe() {
           {periodoAberto && (
             <div className="flex justify-end">
               <FormLancamentoDialog
+                pastaFoto={pastaFoto}
                 tituloBotao="Lançar ARLA"
                 tituloModal="Lançar Abastecimento de ARLA 32"
                 corBotao="bg-cyan-600 hover:bg-cyan-700 text-white"
@@ -863,6 +940,7 @@ export default function PeriodoDetalhe() {
                       { valor: 'motorista', rotulo: 'Motorista (abate no acerto)' },
                     ],
                   },
+                  { id: 'foto_comprovante', label: 'Foto do comprovante (ou PDF)', tipo: 'foto' },
                 ]}
                 onSalvar={(v) =>
                   criarArla({
@@ -873,12 +951,13 @@ export default function PeriodoDetalhe() {
                     preco_litro: Number(v.preco_litro) || 0,
                     valor_total: Number(v.valor_total) || 0,
                     pago_por: (v.pago_por as 'empresa' | 'motorista') || 'empresa',
+                    foto_comprovante: v.foto_comprovante || undefined,
                   })
                 }
               />
             </div>
           )}
-          <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
+          <div className="bg-white border rounded-xl overflow-x-auto shadow-sm">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-600 border-b">
                 <tr>
@@ -889,12 +968,13 @@ export default function PeriodoDetalhe() {
                   <th className="py-2.5 px-3">Valor Total</th>
                   <th className="py-2.5 px-3">Pago Por</th>
                   <th className="py-2.5 px-3">Situação</th>
+                  <th className="py-2.5 px-3">Comprovante</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-mono">
                 {arlaPeriodo.map((a) => (
                   <tr key={a.id}>
-                    <td className="py-2.5 px-3 text-slate-700">{a.data}</td>
+                    <td className="py-2.5 px-3 text-slate-700">{dataBR(a.data)}</td>
                     <td className="py-2.5 px-3 font-sans font-medium text-slate-900">
                       {a.posto_nome}
                     </td>
@@ -907,9 +987,19 @@ export default function PeriodoDetalhe() {
                     </td>
                     <td className="py-2.5 px-3 font-sans">{a.pago_por}</td>
                     <td className="py-2.5 px-3 font-sans">
-                      <Badge variant="outline" className="text-emerald-700 border-emerald-300">
-                        {a.situacao}
+                      <Badge
+                        variant="outline"
+                        className={
+                          a.situacao === 'conferido'
+                            ? 'text-emerald-700 border-emerald-300'
+                            : 'bg-amber-100 text-amber-800'
+                        }
+                      >
+                        {ROTULO_SITUACAO[a.situacao]}
                       </Badge>
+                    </td>
+                    <td className="py-2.5 px-3 font-sans">
+                      <BotaoComprovante caminho={a.foto_comprovante} />
                     </td>
                   </tr>
                 ))}
@@ -923,6 +1013,7 @@ export default function PeriodoDetalhe() {
           {periodoAberto && (
             <div className="flex justify-end">
               <FormLancamentoDialog
+                pastaFoto={pastaFoto}
                 tituloBotao="Lançar Despesa"
                 tituloModal="Lançar Despesa / Manutenção"
                 corBotao="bg-cyan-600 hover:bg-cyan-700 text-white"
@@ -935,17 +1026,26 @@ export default function PeriodoDetalhe() {
                     tipo: 'select',
                     obrigatorio: true,
                     opcoes: [
-                      { valor: 'manutencao', rotulo: 'Manutenção' },
-                      { valor: 'pneus', rotulo: 'Pneus' },
-                      { valor: 'despesa_de_viagem', rotulo: 'Despesa de Viagem' },
-                      { valor: 'documentos_e_taxas', rotulo: 'Documentos e Taxas' },
-                      { valor: 'seguro', rotulo: 'Seguro' },
-                      { valor: 'multa', rotulo: 'Multa' },
-                      { valor: 'outros', rotulo: 'Outros' },
+                      { valor: 'Estacionamento', rotulo: 'Estacionamento' },
+                      { valor: 'Pedágio', rotulo: 'Pedágio' },
+                      { valor: 'Borracharia', rotulo: 'Borracharia' },
+                      { valor: 'Pesagem', rotulo: 'Pesagem' },
+                      { valor: 'Alimentação', rotulo: 'Alimentação' },
+                      { valor: 'Lavagem', rotulo: 'Lavagem' },
+                      { valor: 'Manutenção', rotulo: 'Manutenção' },
+                      { valor: 'Documentos e taxas', rotulo: 'Documentos e taxas' },
+                      { valor: 'Multa', rotulo: 'Multa' },
+                      { valor: 'Outros', rotulo: 'Outros' },
                     ],
                   },
-                  { id: 'descricao', label: 'Descrição', obrigatorio: true },
+                  {
+                    id: 'descricao',
+                    label: 'Descrição',
+                    obrigatorio: true,
+                    placeholder: 'Ex.: Posto Paraná (BA)',
+                  },
                   { id: 'valor', label: 'Valor (R$)', tipo: 'numero', obrigatorio: true },
+                  { id: 'foto_comprovante', label: 'Foto do comprovante (ou PDF)', tipo: 'foto' },
                 ]}
                 onSalvar={(v) =>
                   criarDespesa({
@@ -953,12 +1053,13 @@ export default function PeriodoDetalhe() {
                     categoria: v.categoria,
                     descricao: v.descricao,
                     valor: Number(v.valor) || 0,
+                    foto_comprovante: v.foto_comprovante || undefined,
                   })
                 }
               />
             </div>
           )}
-          <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
+          <div className="bg-white border rounded-xl overflow-x-auto shadow-sm">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-600 border-b">
                 <tr>
@@ -968,12 +1069,13 @@ export default function PeriodoDetalhe() {
                   <th className="py-2.5 px-3">Valor</th>
                   <th className="py-2.5 px-3">Origem</th>
                   <th className="py-2.5 px-3">Situação</th>
+                  <th className="py-2.5 px-3">Comprovante</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {despesasPeriodo.map((dp) => (
                   <tr key={dp.id} className="hover:bg-slate-50/50">
-                    <td className="py-2.5 px-3 text-slate-700 font-mono">{dp.data}</td>
+                    <td className="py-2.5 px-3 text-slate-700 font-mono">{dataBR(dp.data)}</td>
                     <td className="py-2.5 px-3 font-semibold text-slate-800">{dp.categoria}</td>
                     <td className="py-2.5 px-3 text-slate-600">{dp.descricao}</td>
                     <td className="py-2.5 px-3 font-mono font-bold text-slate-900">
@@ -991,8 +1093,11 @@ export default function PeriodoDetalhe() {
                             : 'bg-amber-100 text-amber-800'
                         }
                       >
-                        {dp.situacao === 'conferido' ? 'Conferido' : 'A Conferir'}
+                        {ROTULO_SITUACAO[dp.situacao]}
                       </Badge>
+                    </td>
+                    <td className="py-2.5 px-3 font-sans">
+                      <BotaoComprovante caminho={dp.foto_comprovante} />
                     </td>
                   </tr>
                 ))}
@@ -1006,12 +1111,14 @@ export default function PeriodoDetalhe() {
           {periodoAberto && (
             <div className="flex justify-end">
               <FormLancamentoDialog
-                tituloBotao="Lançar Diária"
-                tituloModal="Lançar Diária do Dia"
+                pastaFoto={pastaFoto}
+                tituloBotao="Lançar Diárias"
+                tituloModal="Lançar Diárias"
                 corBotao="bg-emerald-600 hover:bg-emerald-700 text-white"
-                mensagemSucesso="Diária lançada."
+                mensagemSucesso="Diárias lançadas."
                 campos={[
-                  { id: 'data', label: 'Data', tipo: 'data', obrigatorio: true, valorInicial: hoje },
+                  { id: 'data', label: 'Do dia', tipo: 'data', obrigatorio: true, valorInicial: hoje },
+                  { id: 'ate', label: 'Até o dia (deixe vazio para um dia só)', tipo: 'data' },
                   {
                     id: 'tipo',
                     label: 'Tipo do Dia',
@@ -1021,16 +1128,21 @@ export default function PeriodoDetalhe() {
                     opcoes: [
                       { valor: 'diaria', rotulo: 'Diária normal' },
                       { valor: 'folga', rotulo: 'Folga' },
-                      { valor: 'carga_descarga', rotulo: 'Carga/Descarga' },
-                      { valor: 'parado', rotulo: 'Parado' },
+                      { valor: 'aguardando', rotulo: 'Aguardando carga ou descarga' },
                     ],
                   },
-                  { id: 'valor', label: 'Valor (R$)', tipo: 'numero', obrigatorio: true },
+                  {
+                    id: 'valor',
+                    label: 'Valor de cada dia (R$) — folga é 0',
+                    tipo: 'numero',
+                    obrigatorio: true,
+                  },
                   { id: 'observacao', label: 'Observação / Rota' },
                 ]}
                 onSalvar={(v) =>
-                  criarDiaria({
+                  criarDiarias({
                     data: v.data,
+                    ate: v.ate || undefined,
                     tipo: v.tipo,
                     valor: Number(v.valor) || 0,
                     observacao: v.observacao || undefined,
@@ -1039,7 +1151,7 @@ export default function PeriodoDetalhe() {
               />
             </div>
           )}
-          <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
+          <div className="bg-white border rounded-xl overflow-x-auto shadow-sm">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-600 border-b">
                 <tr>
@@ -1053,7 +1165,7 @@ export default function PeriodoDetalhe() {
               <tbody className="divide-y divide-slate-100">
                 {diariasPeriodo.map((d) => (
                   <tr key={d.data} className="hover:bg-slate-50/50">
-                    <td className="py-2.5 px-3 font-mono font-bold text-slate-800">{d.data}</td>
+                    <td className="py-2.5 px-3 font-mono font-bold text-slate-800">{dataBR(d.data)}</td>
                     <td className="py-2.5 px-3 text-slate-700">
                       {d.tabela_diaria_nome || 'Padrão'}
                     </td>
@@ -1081,6 +1193,7 @@ export default function PeriodoDetalhe() {
           {periodoAberto && (
             <div className="flex justify-end">
               <FormLancamentoDialog
+                pastaFoto={pastaFoto}
                 tituloBotao="Lançar Adiantamento"
                 tituloModal="Lançar Adiantamento ao Motorista"
                 corBotao="bg-emerald-600 hover:bg-emerald-700 text-white"
@@ -1099,14 +1212,20 @@ export default function PeriodoDetalhe() {
                     ],
                   },
                   { id: 'valor', label: 'Valor (R$)', tipo: 'numero', obrigatorio: true },
+                  { id: 'foto_comprovante', label: 'Foto do comprovante (ou PDF)', tipo: 'foto' },
                 ]}
                 onSalvar={(v) =>
-                  criarAdiantamento({ data: v.data, tipo: v.tipo, valor: Number(v.valor) || 0 })
+                  criarAdiantamento({
+                    data: v.data,
+                    tipo: v.tipo,
+                    valor: Number(v.valor) || 0,
+                    foto_comprovante: v.foto_comprovante || undefined,
+                  })
                 }
               />
             </div>
           )}
-          <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
+          <div className="bg-white border rounded-xl overflow-x-auto shadow-sm">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-600 border-b">
                 <tr>
@@ -1115,21 +1234,32 @@ export default function PeriodoDetalhe() {
                   <th className="py-2.5 px-3">Valor</th>
                   <th className="py-2.5 px-3">Lançado Por</th>
                   <th className="py-2.5 px-3">Situação</th>
+                  <th className="py-2.5 px-3">Comprovante</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {adiantamentosPeriodo.map((ad) => (
                   <tr key={ad.id}>
-                    <td className="py-2.5 px-3 font-mono text-slate-700">{ad.data}</td>
+                    <td className="py-2.5 px-3 font-mono text-slate-700">{dataBR(ad.data)}</td>
                     <td className="py-2.5 px-3 font-semibold text-slate-800">{ad.tipo}</td>
                     <td className="py-2.5 px-3 font-mono font-bold text-slate-900">
                       {formatarMoeda(ad.valor)}
                     </td>
                     <td className="py-2.5 px-3 text-slate-600">{ad.criado_por}</td>
                     <td className="py-2.5 px-3">
-                      <Badge variant="outline" className="text-emerald-700 border-emerald-300">
-                        {ad.situacao}
+                      <Badge
+                        variant="outline"
+                        className={
+                          ad.situacao === 'conferido'
+                            ? 'text-emerald-700 border-emerald-300'
+                            : 'bg-amber-100 text-amber-800'
+                        }
+                      >
+                        {ROTULO_SITUACAO[ad.situacao]}
                       </Badge>
+                    </td>
+                    <td className="py-2.5 px-3 font-sans">
+                      <BotaoComprovante caminho={ad.comprovante_url} />
                     </td>
                   </tr>
                 ))}
@@ -1143,6 +1273,7 @@ export default function PeriodoDetalhe() {
           {periodoAberto && (
             <div className="flex justify-end">
               <FormLancamentoDialog
+                pastaFoto={pastaFoto}
                 tituloBotao="Lançar Movimentação de Pneu"
                 tituloModal="Lançar Movimentação de Pneu"
                 corBotao="bg-slate-700 hover:bg-slate-800 text-white"
@@ -1192,6 +1323,7 @@ export default function PeriodoDetalhe() {
                   },
                   { id: 'km_no_momento', label: 'KM no Momento', tipo: 'numero', passo: '1' },
                   { id: 'observacao', label: 'Observação' },
+                  { id: 'foto_pneu_entra', label: 'Foto do pneu', tipo: 'foto' },
                 ]}
                 onSalvar={(v) =>
                   criarMovimentacaoPneu({
@@ -1204,12 +1336,13 @@ export default function PeriodoDetalhe() {
                     placa_atual: v.placa_atual || undefined,
                     km_no_momento: v.km_no_momento ? Number(v.km_no_momento) : undefined,
                     observacao: v.observacao || undefined,
+                    foto_pneu_entra: v.foto_pneu_entra || undefined,
                   })
                 }
               />
             </div>
           )}
-          <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
+          <div className="bg-white border rounded-xl overflow-x-auto shadow-sm">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-600 border-b">
                 <tr>
@@ -1268,11 +1401,12 @@ export default function PeriodoDetalhe() {
           {periodoAberto && (
             <div className="flex justify-end">
               <FormLancamentoDialog
+                pastaFoto={pastaFoto}
                 tituloBotao="Preencher Checklist"
                 tituloModal="Checklist de Saída/Entrada"
-                descricao="Desmarque o que NÃO estiver em ordem. (Por enquanto a comparação automática com o checklist anterior ainda não foi construída — isso é feito manualmente, olhando os dois checklists.)"
+                descricao="Desmarque o que NÃO estiver em ordem. No checklist de entrada, o sistema compara sozinho com o de saída e aponta o que mudou."
                 corBotao="bg-slate-700 hover:bg-slate-800 text-white"
-                mensagemSucesso="Checklist salvo! Vai para a fila de conferência."
+                mensagemSucesso="Checklist salvo!"
                 campos={[
                   {
                     id: 'tipo',
@@ -1335,7 +1469,7 @@ export default function PeriodoDetalhe() {
                     <div className="p-2.5 rounded bg-amber-50 border border-amber-300 text-amber-900 space-y-1">
                       <div className="font-bold flex items-center gap-1">
                         <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                        Divergência Detectada com o Período Anterior:
+                        Mudou entre a saída e a entrada:
                       </div>
                       {chk.divergencias_detectadas.map((div, idx) => (
                         <div key={idx} className="text-[11px] leading-tight">
@@ -1411,71 +1545,6 @@ export default function PeriodoDetalhe() {
                   </p>
                 </div>
               )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* 10. DOCUMENTOS & DRIVE */}
-        <TabsContent value="documentos" className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="text-xs text-slate-500">
-              Estrutura espelhada do Google Drive & Sheets (conforme seção 10 do briefing).
-            </div>
-            <Button
-              asChild
-              size="sm"
-              className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs"
-            >
-              <Link to="/documentos">Abrir Central de Documentos</Link>
-            </Button>
-          </div>
-
-          <Card className="border-slate-200">
-            <CardHeader className="p-4 pb-2">
-              <CardTitle className="text-xs font-mono font-bold text-slate-700">
-                AGENTE DE RELATÓRIOS DE VIAGENS / RELATÓRIOS {periodo.cavalo_placa} /{' '}
-                {periodo.prestacao_numero}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 pt-1 space-y-2 text-xs">
-              <div className="p-2.5 rounded border bg-slate-50 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-                  <span className="font-medium text-slate-800">
-                    Planilha Tabular - Prestação {periodo.prestacao_numero}.xlsx
-                  </span>
-                </div>
-                <Badge
-                  variant="outline"
-                  className="text-[10px] text-emerald-700 border-emerald-300"
-                >
-                  Sincronizado
-                </Badge>
-              </div>
-
-              <div className="p-2.5 rounded border bg-slate-50 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <FolderArchive className="w-4 h-4 text-amber-600" />
-                  <span className="font-medium text-slate-800">
-                    Comprovantes Originais (Fotos enviadas pelo motorista)
-                  </span>
-                </div>
-                <span className="text-slate-500 text-[11px]">
-                  {dieselPeriodo.length + despesasPeriodo.length} arquivos
-                </span>
-              </div>
-
-              <div className="p-2.5 rounded border bg-slate-50 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <MessageSquare className="w-4 h-4 text-cyan-600" />
-                  <span className="font-medium text-slate-800">
-                    Log e Transcrição da Conversa WhatsApp.txt
-                  </span>
-                </div>
-                <Badge variant="outline" className="text-[10px]">
-                  Registrado
-                </Badge>
-              </div>
             </CardContent>
           </Card>
         </TabsContent>

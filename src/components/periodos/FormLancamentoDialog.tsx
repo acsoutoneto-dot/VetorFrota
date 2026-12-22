@@ -19,11 +19,12 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog'
 import { toast } from 'sonner'
+import { descartarComprovante, enviarComprovante } from '@/lib/comprovantes'
 
 export interface CampoLancamento {
   id: string
   label: string
-  tipo?: 'texto' | 'numero' | 'data' | 'data_hora' | 'checkbox' | 'select'
+  tipo?: 'texto' | 'numero' | 'data' | 'data_hora' | 'checkbox' | 'select' | 'foto'
   obrigatorio?: boolean
   valorInicial?: string
   opcoes?: { valor: string; rotulo: string }[]
@@ -39,6 +40,8 @@ interface FormLancamentoDialogProps {
   onSalvar: (valores: Record<string, string>) => Promise<{ ok: boolean; erro?: string }>
   mensagemSucesso: string
   corBotao?: string
+  /** Obrigatório quando há campo 'foto': define a pasta do arquivo. */
+  pastaFoto?: { empresaId: string; periodoId: string }
 }
 
 export function FormLancamentoDialog({
@@ -49,6 +52,7 @@ export function FormLancamentoDialog({
   onSalvar,
   mensagemSucesso,
   corBotao = 'bg-slate-900 hover:bg-slate-800 text-white',
+  pastaFoto,
 }: FormLancamentoDialogProps) {
   const valoresPadrao = () =>
     Object.fromEntries(campos.map((c) => [c.id, c.valorInicial ?? (c.tipo === 'checkbox' ? 'false' : '')]))
@@ -56,20 +60,38 @@ export function FormLancamentoDialog({
   const [aberto, setAberto] = useState(false)
   const [valores, setValores] = useState<Record<string, string>>(valoresPadrao)
   const [salvando, setSalvando] = useState(false)
+  const [arquivos, setArquivos] = useState<Record<string, File | undefined>>({})
 
   const atualizar = (id: string, valor: string) => setValores((v) => ({ ...v, [id]: valor }))
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSalvando(true)
-    const res = await onSalvar(valores)
+    const finais = { ...valores }
+    const enviados: string[] = []
+    const desfazer = () => Promise.all(enviados.map(descartarComprovante))
+    for (const [campoId, arquivo] of Object.entries(arquivos)) {
+      if (!arquivo || !pastaFoto) continue
+      const envio = await enviarComprovante(arquivo, pastaFoto.empresaId, pastaFoto.periodoId)
+      if (envio.ok === false) {
+        await desfazer()
+        setSalvando(false)
+        toast.error(envio.erro)
+        return
+      }
+      enviados.push(envio.caminho)
+      finais[campoId] = envio.caminho
+    }
+    const res = await onSalvar(finais)
     setSalvando(false)
     if (!res.ok) {
+      await desfazer()
       toast.error(res.erro || 'Não foi possível salvar o lançamento.')
       return
     }
     toast.success(mensagemSucesso)
     setValores(valoresPadrao())
+    setArquivos({})
     setAberto(false)
   }
 
@@ -104,6 +126,16 @@ export function FormLancamentoDialog({
                     className="rounded border-slate-300 text-amber-500 focus:ring-amber-400"
                   />
                 </div>
+              ) : campo.tipo === 'foto' ? (
+                <input
+                  id={campo.id}
+                  type="file"
+                  accept="image/*,application/pdf"
+                  onChange={(e) =>
+                    setArquivos((a) => ({ ...a, [campo.id]: e.target.files?.[0] }))
+                  }
+                  className="block w-full text-xs file:mr-3 file:h-10 file:rounded-md file:border file:border-slate-300 file:bg-white file:px-3 file:text-xs file:font-semibold"
+                />
               ) : campo.tipo === 'select' ? (
                 <select
                   id={campo.id}

@@ -268,7 +268,7 @@ export interface Adiantamento {
   conferido_em?: string
 }
 
-export type TipoDiariaDia = 'diaria' | 'folga' | 'sem_diaria'
+export type TipoDiariaDia = 'diaria' | 'folga' | 'aguardando'
 
 export interface DiariaDia {
   data: string // YYYY-MM-DD

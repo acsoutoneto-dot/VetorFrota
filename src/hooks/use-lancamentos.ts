@@ -6,6 +6,7 @@
 import { supabase } from '@/lib/supabase/client'
 import { mensagemErroSupabase } from '@/hooks/use-periodos'
 import { origemAppParaFonte } from '@/lib/supabase/mappers'
+import { diasEntre } from '@/lib/datas'
 import type { Database } from '@/lib/supabase/types'
 
 interface ContextoLancamento {
@@ -22,7 +23,6 @@ type Tabela =
   | 'abastecimento_arla'
   | 'despesa_viagem'
   | 'adiantamento'
-  | 'diaria_dia'
   | 'viagem_carga'
   | 'checklist_registro'
   | 'movimentacao_pneu'
@@ -56,6 +56,7 @@ export function useLancamentos(ctx: ContextoLancamento, aoCriar: () => void | Pr
     valor_total: number
     tanque_cheio: boolean
     pago_por: 'empresa' | 'motorista'
+    foto_comprovante?: string
   }) {
     return inserir(
       'abastecimento_diesel',
@@ -72,6 +73,7 @@ export function useLancamentos(ctx: ContextoLancamento, aoCriar: () => void | Pr
     preco_litro: number
     valor_total: number
     pago_por: 'empresa' | 'motorista'
+    foto_comprovante?: string
   }) {
     return inserir(
       'abastecimento_arla',
@@ -85,6 +87,7 @@ export function useLancamentos(ctx: ContextoLancamento, aoCriar: () => void | Pr
     categoria: string
     descricao: string
     valor: number
+    foto_comprovante?: string
   }) {
     return inserir(
       'despesa_viagem',
@@ -93,21 +96,43 @@ export function useLancamentos(ctx: ContextoLancamento, aoCriar: () => void | Pr
     )
   }
 
-  function criarAdiantamento(dados: { data: string; tipo: string; valor: number }) {
-    return inserir('adiantamento', { ...base, ...dados }, 'Não foi possível lançar o adiantamento.')
-  }
-
-  function criarDiaria(dados: {
+  function criarAdiantamento(dados: {
     data: string
     tipo: string
     valor: number
-    observacao?: string
+    foto_comprovante?: string
   }) {
-    return inserir(
-      'diaria_dia',
-      { empresa_id: ctx.empresaId, periodo_id: ctx.periodoId, ...dados },
-      'Não foi possível lançar a diária.',
-    )
+    return inserir('adiantamento', { ...base, ...dados }, 'Não foi possível lançar o adiantamento.')
+  }
+
+  // Uma linha por dia: no papel é "7 dias × R$ 100"; aqui o intervalo vira 7 diárias.
+  async function criarDiarias(dados: {
+    data: string
+    ate?: string
+    tipo: string
+    valor: number
+    observacao?: string
+  }): Promise<Resultado> {
+    const { ate, data, ...resto } = dados
+    if (ate && ate < data) return { ok: false, erro: 'A data final é antes da inicial.' }
+    const linhas = diasEntre(data, ate || data).map((dia) => ({
+      empresa_id: ctx.empresaId,
+      periodo_id: ctx.periodoId,
+      data: dia,
+      ...resto,
+    }))
+    const { error } = await supabase.from('diaria_dia').insert(linhas)
+    if (error) {
+      const repetida = (error as { code?: string }).code === '23505'
+      return {
+        ok: false,
+        erro: repetida
+          ? 'Já existe diária lançada em um desses dias.'
+          : mensagemErroSupabase(error, 'Não foi possível lançar as diárias.'),
+      }
+    }
+    await aoCriar()
+    return { ok: true }
   }
 
   function criarViagem(dados: {
@@ -124,6 +149,8 @@ export function useLancamentos(ctx: ContextoLancamento, aoCriar: () => void | Pr
     saida_base_carregado?: string
     chegada_destino_descarregar?: string
     termino_descarregamento?: string
+    chave_acesso_nfe?: string
+    foto_comprovante?: string
   }) {
     return inserir(
       'viagem_carga',
@@ -206,6 +233,7 @@ export function useLancamentos(ctx: ContextoLancamento, aoCriar: () => void | Pr
     placa_atual?: string
     km_no_momento?: number
     observacao?: string
+    foto_pneu_entra?: string
   }) {
     return inserir(
       'movimentacao_pneu',
@@ -219,7 +247,7 @@ export function useLancamentos(ctx: ContextoLancamento, aoCriar: () => void | Pr
     criarArla,
     criarDespesa,
     criarAdiantamento,
-    criarDiaria,
+    criarDiarias,
     criarViagem,
     criarChecklist,
     criarMovimentacaoPneu,

@@ -1,10 +1,10 @@
 // Tela Início (o "painel do cliente"): 4 números grandes com os dados reais da empresa logada
-// e a seção "Precisa da sua decisão" (vazia por enquanto — sem fila de exceções construída).
-// Fonte dos números: livro_custo + telemetria_diaria do Supabase, sempre calculados pelo sistema.
+// e a seção "Precisa da sua decisão" (lançamentos a conferir, prestações paradas, documentos).
+// Fonte dos números: livro_custo + telemetria_diaria (ou prestações fechadas), sempre calculados pelo sistema.
 
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { useFrota, MES_ATUAL } from '@/hooks/use-frota'
+import { Link, useNavigate } from 'react-router-dom'
+import { useFrota, useInicio, MES_ATUAL } from '@/hooks/use-frota'
 import { PageTitulo, CartaoNumero, Cartao, Acao } from '@/components/ui/vetorfrota'
 import { CORES } from '@/lib/visual'
 import { formatarMoeda, formatarNumeroBR } from '@/lib/calculos'
@@ -12,12 +12,46 @@ import { Skeleton } from '@/components/ui/skeleton'
 
 export default function Inicio() {
   const navigate = useNavigate()
-  const { carregando, erro, empresaNome, resumo } = useFrota(MES_ATUAL)
-  const [mes] = useState(MES_ATUAL)
+  const inicio = useInicio()
+  // Sem escolha do usuário, abre no último mês que tem dado — nunca numa tela vazia.
+  const [mesEscolhido, setMesEscolhido] = useState<string | null>(null)
+  const mes = mesEscolhido ?? inicio.ultimoMes ?? MES_ATUAL
+  const frota = useFrota(mes)
+  const { empresaNome, resumo } = frota
+  const carregando = frota.carregando || inicio.carregando
+  const erro = frota.erro || inicio.erro
+  const totalPendencias = inicio.pendencias.length
 
   return (
     <div className="space-y-8 pb-16">
-      <PageTitulo titulo="Início" subtitulo={`Resumo de ${formatarMes(mes)} — ${empresaNome}`} />
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <PageTitulo
+          titulo="Início"
+          subtitulo={carregando ? 'Carregando…' : `Resumo de ${formatarMes(mes)} — ${empresaNome}`}
+        />
+        <label className="text-sm" style={{ color: CORES.textoSecundario }}>
+          <span className="block mb-1">Mês</span>
+          <select
+            value={mes}
+            onChange={(e) => setMesEscolhido(e.target.value)}
+            className="min-h-[44px] rounded-lg border bg-white px-3 text-sm"
+            style={{ borderColor: CORES.borda, color: CORES.texto }}
+          >
+            {ultimosMeses(12).map((m) => (
+              <option key={m} value={m}>
+                {formatarMes(m)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {!carregando && !erro && !mesEscolhido && mes !== MES_ATUAL && (
+        <Cartao className="p-4 text-sm">
+          {formatarMes(MES_ATUAL)} ainda não tem gasto conferido nem prestação fechada. Mostrando{' '}
+          {formatarMes(mes)}, o último mês com dados.
+        </Cartao>
+      )}
 
       {erro && (
         <div
@@ -42,35 +76,35 @@ export default function Inicio() {
               valor={resumo.custoKm > 0 ? formatarMoeda(resumo.custoKm) : '—'}
               detalhe={
                 resumo.custoKm > 0
-                  ? `${formatarMoeda(resumo.custoTotal)} no mês em ${formatarNumeroBR(resumo.kmTotal)} km`
-                  : 'Sem lançamentos no mês'
+                  ? `${formatarMoeda(resumo.custoTotal)} no mês em ${formatarNumeroBR(resumo.kmTotal, 0)} km`
+                  : resumo.custoTotal > 0
+                    ? `${formatarMoeda(resumo.custoTotal)} no mês, sem km para dividir`
+                    : 'Nenhuma prestação fechada no mês'
               }
             />
             <CartaoNumero
               rotulo="Economia no mês"
-              valor={resumo.kmTotal > 0 ? formatarMoeda(resumo.economiaMes) : '—'}
+              valor={resumo.economiaMes !== null ? formatarMoeda(resumo.economiaMes) : '—'}
               detalhe={
-                resumo.kmTotal > 0
-                  ? 'O que ficou abaixo do custo de referência'
-                  : 'Sem quilometragem no mês'
+                resumo.economiaMes !== null
+                  ? 'Diferença para a linha de base de cada caminhão'
+                  : 'Falta cadastrar a linha de base para comparar'
               }
             />
             <CartaoNumero
               rotulo="Consumo médio"
-              valor={resumo.kmTotal > 0 ? `${formatarNumeroBR(resumo.kmPorLitro)} km/l` : '—'}
+              valor={resumo.kmPorLitro > 0 ? `${formatarNumeroBR(resumo.kmPorLitro)} km/l` : '—'}
               detalhe={
                 resumo.kmTotal > 0
-                  ? `${formatarNumeroBR(resumo.litrosTotal)} litros de diesel no mês`
+                  ? `${formatarNumeroBR(resumo.litrosTotal, 0)} litros de diesel no mês`
                   : 'Sem abastecimentos no mês'
               }
             />
             <CartaoNumero
-              rotulo="Pendências críticas"
-              valor={String(resumo.pendenciasCriticas)}
-              detalhe={
-                resumo.pendenciasCriticas > 0 ? 'Precisam de decisão' : 'Nada urgente no momento'
-              }
-              alerta={resumo.pendenciasCriticas > 0}
+              rotulo="Pendências"
+              valor={String(totalPendencias)}
+              detalhe={totalPendencias > 0 ? 'Veja a lista abaixo' : 'Nada urgente no momento'}
+              alerta={totalPendencias > 0}
             />
           </>
         )}
@@ -82,12 +116,28 @@ export default function Inicio() {
             Precisa da sua decisão
           </h2>
         </div>
-        <Cartao className="p-6 text-sm">
-          <p style={{ color: CORES.textoSecundario }}>
-            Nada por aqui. Quando houver algo que dependa da sua decisão — um gasto fora do
-            previsto, um consumo estranho, um documento vencendo — aparece nesta lista.
-          </p>
-        </Cartao>
+        {totalPendencias > 0 ? (
+          <Cartao className="text-sm divide-y">
+            {inicio.pendencias.map((p) => (
+              <Link
+                key={p.link + p.texto}
+                to={p.link}
+                className="flex min-h-[48px] items-center justify-between gap-3 px-4 py-3 hover:bg-black/5"
+              >
+                <span>{p.texto}</span>
+                <span className="font-semibold shrink-0" style={{ color: CORES.oliva }}>
+                  Resolver
+                </span>
+              </Link>
+            ))}
+          </Cartao>
+        ) : (
+          <Cartao className="p-6 text-sm">
+            <p style={{ color: CORES.textoSecundario }}>
+              {carregando ? 'Carregando…' : 'Nada por aqui. Lançamentos a conferir, prestações paradas e documentos vencendo aparecem nesta lista.'}
+            </p>
+          </Cartao>
+        )}
       </section>
 
       <section aria-labelledby="atalhos-titulo">
@@ -143,6 +193,13 @@ export default function Inicio() {
         </div>
       </section>
     </div>
+  )
+}
+
+function ultimosMeses(n: number): string[] {
+  const [ano, m] = MES_ATUAL.split('-').map(Number)
+  return Array.from({ length: n }, (_, i) =>
+    new Date(Date.UTC(ano, m - 1 - i, 1)).toISOString().slice(0, 7),
   )
 }
 

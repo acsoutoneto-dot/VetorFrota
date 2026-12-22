@@ -13,7 +13,7 @@ import { fonteParaOrigemApp } from '@/lib/supabase/mappers'
 import { mensagemErroSupabase } from '@/hooks/use-periodos'
 import type { OrigemDado } from '@/types'
 
-export type TipoLancamentoFila = 'diesel' | 'arla' | 'despesa' | 'viagem' | 'pneu'
+export type TipoLancamentoFila = 'diesel' | 'arla' | 'despesa' | 'adiantamento' | 'viagem' | 'pneu'
 
 export interface ItemFilaConferencia {
   id: string
@@ -34,6 +34,7 @@ const TABELA: Record<TipoLancamentoFila, string> = {
   diesel: 'abastecimento_diesel',
   arla: 'abastecimento_arla',
   despesa: 'despesa_viagem',
+  adiantamento: 'adiantamento',
   viagem: 'viagem_carga',
   pneu: 'movimentacao_pneu',
 }
@@ -86,12 +87,22 @@ function paraItem(tipo: TipoLancamentoFila, l: LinhaBruta): ItemFilaConferencia 
       foto_comprovante: (l.foto_comprovante as string) ?? undefined,
     }
   }
+  if (tipo === 'adiantamento') {
+    return {
+      ...base,
+      titulo: 'Adiantamento ao motorista',
+      subtitulo: String(l.tipo ?? ''),
+      valor: Number(l.valor) || 0,
+      foto_comprovante: (l.foto_comprovante as string) ?? undefined,
+    }
+  }
   if (tipo === 'viagem') {
     return {
       ...base,
       titulo: `Viagem: NF ${String(l.numero_nf ?? '—')} - ${String(l.produto ?? '')}`,
       subtitulo: `${String(l.empresa_remetente ?? '—')} → ${String(l.empresa_destinataria ?? '—')}`,
       valor: Number(l.valor_total_produto) || 0,
+      foto_comprovante: (l.foto_comprovante as string) ?? undefined,
     }
   }
   // pneu
@@ -113,7 +124,14 @@ export function useFilaConferencia() {
     setCarregando(true)
     setErro(false)
     try {
-      const tipos: TipoLancamentoFila[] = ['diesel', 'arla', 'despesa', 'viagem', 'pneu']
+      const tipos: TipoLancamentoFila[] = [
+        'diesel',
+        'arla',
+        'despesa',
+        'adiantamento',
+        'viagem',
+        'pneu',
+      ]
       const resultados = await Promise.all(
         tipos.map((tipo) =>
           supabase
@@ -180,7 +198,23 @@ export function useFilaConferencia() {
     [confirmar],
   )
 
+  const cancelar = useCallback(
+    async (tipo: TipoLancamentoFila, id: string, motivo: string) => {
+      const { error } = await supabase
+        .from(TABELA[tipo] as 'abastecimento_diesel')
+        .update({ situacao: 'cancelado', cancelado_motivo: motivo } as never)
+        .eq('id', id)
+      if (error) {
+        return { ok: false, erro: mensagemErroSupabase(error, 'Não foi possível cancelar.') }
+      }
+      await carregar()
+      return { ok: true }
+    },
+    [carregar],
+  )
+
   return {
+    cancelar,
     carregando,
     erro,
     itens,

@@ -31,6 +31,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 import { formatarKm } from '@/lib/calculos'
+import { hojeLocal } from '@/lib/datas'
 
 export default function Periodos() {
   const navigate = useNavigate()
@@ -49,6 +50,7 @@ export default function Periodos() {
   const [kmSaida, setKmSaida] = useState('')
   const [tanqueCheioSaida, setTanqueCheioSaida] = useState(true)
   const [saldoAnterior, setSaldoAnterior] = useState('0')
+  const [dataInicial, setDataInicial] = useState(hojeLocal())
 
   // Modal de reabertura (gestor)
   const [modalReabrir, setModalReabrir] = useState(false)
@@ -98,6 +100,7 @@ export default function Periodos() {
       km_saida: Number(kmSaida),
       tanque_cheio_saida: tanqueCheioSaida,
       saldo_anterior: Number(saldoAnterior) || 0,
+      data_inicial: dataInicial,
     })
     setSalvandoAbertura(false)
 
@@ -173,7 +176,7 @@ export default function Periodos() {
                   <SelectContent>
                     {motoristasAtivos.map((m) => (
                       <SelectItem key={m.id} value={m.id}>
-                        {m.nome} ({m.telefone})
+                        {m.nome}{m.telefone ? ` (${m.telefone})` : ''}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -236,6 +239,21 @@ export default function Periodos() {
                 </div>
               </div>
 
+              <div className="space-y-1">
+                <Label htmlFor="per-data" className="text-xs">
+                  Data de Saída
+                </Label>
+                <Input
+                  id="per-data"
+                  type="date"
+                  max={hojeLocal()}
+                  value={dataInicial}
+                  onChange={(e) => setDataInicial(e.target.value)}
+                  required
+                  className="h-9 text-xs font-mono"
+                />
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <Label htmlFor="per-km" className="text-xs">
@@ -281,11 +299,6 @@ export default function Periodos() {
                 </Label>
               </div>
 
-              <div className="p-2.5 rounded bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-tight">
-                <strong>Importante:</strong> Se este cavalo estiver vindo de um período anterior
-                recém-fechado, o sistema exigirá o <strong>Checklist de Entrada</strong> antes de
-                liberar os lançamentos pelo WhatsApp.
-              </div>
 
               <DialogFooter className="pt-2">
                 <Button

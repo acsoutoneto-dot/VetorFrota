@@ -74,13 +74,13 @@ export function CartaoNumero({
         {rotulo}
       </span>
       <span
-        className="text-3xl font-bold tracking-tight truncate"
+        className="text-3xl font-bold tracking-tight"
         style={{ color: alerta ? CORES.alerta : CORES.texto }}
       >
         {valor}
       </span>
       {detalhe && (
-        <span className="text-sm truncate" style={{ color: CORES.textoSecundario }}>
+        <span className="text-sm" style={{ color: CORES.textoSecundario }}>
           {detalhe}
         </span>
       )}

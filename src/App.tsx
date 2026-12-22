@@ -13,7 +13,6 @@ const FichaCaminhao = lazy(() => import('@/pages/FichaCaminhao'))
 const Motoristas = lazy(() => import('@/pages/Motoristas'))
 const FichaMotorista = lazy(() => import('@/pages/FichaMotorista'))
 const Custos = lazy(() => import('@/pages/Custos'))
-const Painel = lazy(() => import('@/pages/Painel'))
 const Periodos = lazy(() => import('@/pages/Periodos'))
 const PeriodoDetalhe = lazy(() => import('@/pages/PeriodoDetalhe'))
 const Conferencia = lazy(() => import('@/pages/Conferencia'))
@@ -80,7 +79,8 @@ const App = () => (
                 <Route path="console" element={<Console />} />
 
                 {/* Rotas antigas mantidas por compatibilidade (links já compartilhados) */}
-                <Route path="painel" element={<Painel />} />
+                {/* O Painel antigo mostrava dados de demonstração gravados no navegador. */}
+                <Route path="painel" element={<Navigate to="/inicio" replace />} />
                 <Route path="periodos" element={<Periodos />} />
                 <Route path="periodo/:id" element={<PeriodoDetalhe />} />
                 <Route path="conferencia" element={<Conferencia />} />
