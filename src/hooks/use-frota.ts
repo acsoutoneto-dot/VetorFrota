@@ -2,9 +2,12 @@
 // Leitura direta das tabelas da empresa do usuário logado — RLS garante o escopo.
 // Cálculos sempre pelo sistema: custo por km = soma do livro_custo ÷ km do telemetria_diaria.
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback } from 'react'
 import { supabase } from '@/lib/supabase/client'
 import { formatarNumeroBR } from '@/lib/calculos'
+import { usePapel } from '@/hooks/use-papel'
+import { carregarEmpresaAtiva } from '@/hooks/use-periodos'
+import { diaDe } from '@/lib/datas'
 
 export interface CaminhaoResumo {
   id: string
@@ -27,8 +30,14 @@ export interface ResumoPeriodo {
   litrosTotal: number
   custoKm: number
   kmPorLitro: number
-  economiaMes: number
+  /** null = ainda não há linha de base cadastrada para comparar. */
+  economiaMes: number | null
   pendenciasCriticas: number
+}
+
+export interface PendenciaInicio {
+  texto: string
+  link: string
 }
 
 export interface LivroCustoLinha {
@@ -101,7 +110,14 @@ function fimMes(mes: string) {
   return `${proximo.toISOString().slice(0, 10)}T00:00:00-03:00`
 }
 
+// Último dia do mês, inclusive (o banco compara só a data).
+function ultimoDiaMes(mes: string) {
+  const [y, m] = mes.split('-').map(Number)
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)
+}
+
 export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string) {
+  const { empresaId, carregando: papelCarregando } = usePapel()
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState(false)
   // Nome só vem do banco (RLS filtra a empresa do logado); nunca um nome fixo.
@@ -115,25 +131,30 @@ export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string
     litrosTotal: 0,
     custoKm: 0,
     kmPorLitro: 0,
-    economiaMes: 0,
+    economiaMes: null,
     pendenciasCriticas: 0,
   })
   const [ficha, setFicha] = useState<CaminhaoFicha | null>(null)
   const [fichaMotorista, setFichaMotorista] = useState<MotoristaFicha | null>(null)
 
+  // Trocar de mês rápido dispara duas buscas; só a última pode escrever na tela.
+  const ultimaBusca = useRef(0)
+
   const carregar = useCallback(async () => {
+    const vez = ++ultimaBusca.current
     setCarregando(true)
     setErro(false)
     try {
       const mesEfetivo = mes ?? MES_ATUAL
-      const { data: empresa } = await supabase.from('empresa').select('nome').limit(1)
-      if (empresa && empresa[0]) setEmpresaNome(empresa[0].nome)
+      const empresa = await carregarEmpresaAtiva(empresaId)
+      if (!empresa) throw new Error('sem empresa')
 
       const { data: caminhoes, error: errCam } = await supabase
         .from('caminhao')
         .select(
-          'id, apelido, montadora, modelo, ano, capacidade_tanques_litros, identificacao, status, motorista_principal_id',
+          'id, placa, apelido, montadora, modelo, ano, capacidade_tanques_litros, identificacao, status, motorista_principal_id',
         )
+        .eq('empresa_id', empresa.id)
         .eq('tipo', 'cavalo')
         .order('apelido')
       if (errCam) throw errCam
@@ -143,19 +164,22 @@ export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string
       const { data: motoristasData, error: errMot } = await supabase
         .from('motorista')
         .select('id, codigo')
+        .eq('empresa_id', empresa.id)
         .order('codigo')
       if (errMot) throw errMot
 
       const { data: contatosData, error: errContato } = await supabase
         .from('motorista_contato')
         .select('motorista_id, nome')
+        .eq('empresa_id', empresa.id)
       if (errContato) throw errContato
 
       const { data: telemetria, error: errTel } = await supabase
         .from('telemetria_diaria')
         .select('caminhao_id, motorista_id, data, km, litros')
+        .eq('empresa_id', empresa.id)
         .gte('data', inicioMes(mesEfetivo).slice(0, 10))
-        .lte('data', fimMes(mesEfetivo).slice(0, 10))
+        .lte('data', ultimoDiaMes(mesEfetivo))
       if (errTel) throw errTel
 
       const { data: livroData, error: errLivro } = await supabase
@@ -163,10 +187,28 @@ export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string
         .select(
           'id, data, caminhao_id, motorista_id, categoria, origem, fonte, situacao, descricao, valor, litros, km',
         )
+        .eq('empresa_id', empresa.id)
         .gte('data', inicioMes(mesEfetivo).slice(0, 10))
-        .lte('data', fimMes(mesEfetivo).slice(0, 10))
+        .lte('data', ultimoDiaMes(mesEfetivo))
         .order('data', { ascending: false })
       if (errLivro) throw errLivro
+
+      const { data: fechados, error: errFechados } = await supabase
+        .from('periodo_viagens')
+        .select('id, cavalo_placa, km_saida, km_chegada, data_hora_final')
+        .eq('empresa_id', empresa.id)
+        .eq('status', 'fechado')
+        .eq('teste', false)
+        .gte('data_hora_final', inicioMes(mesEfetivo))
+        .lt('data_hora_final', fimMes(mesEfetivo))
+      if (errFechados) throw errFechados
+
+      const { data: bases, error: errBases } = await supabase
+        .from('linha_base')
+        .select('caminhao_id, custo_km_referencia, criado_em')
+        .eq('empresa_id', empresa.id)
+        .order('criado_em')
+      if (errBases) throw errBases
 
       const mapaCavalo = new Map(cavalosData.map((c) => [c.id, c]))
       const codigosMotorista = new Map((motoristasData ?? []).map((m) => [m.id, m.codigo]))
@@ -187,6 +229,35 @@ export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string
         kmPorCavalo.set(t.caminhao_id, (kmPorCavalo.get(t.caminhao_id) ?? 0) + km)
         litrosPorCavalo.set(t.caminhao_id, (litrosPorCavalo.get(t.caminhao_id) ?? 0) + litros)
       }
+      // Modo sem telemetria: para o caminhão sem rastreador no mês, o km vem das
+      // prestações fechadas (chegada − saída) e os litros, do diesel dessas prestações.
+      const idPorPlaca = new Map(cavalosData.map((c) => [c.placa, c.id]))
+      const semTelemetria = (fechados ?? []).filter((p) => {
+        const id = idPorPlaca.get(p.cavalo_placa)
+        return id && !(telemetria ?? []).some((t) => t.caminhao_id === id && Number(t.km) > 0)
+      })
+      if (semTelemetria.length > 0) {
+        const { data: abast, error: errAbast } = await supabase
+          .from('abastecimento_diesel')
+          .select('periodo_id, litros')
+          .in(
+            'periodo_id',
+            semTelemetria.map((p) => p.id),
+          )
+          .eq('situacao', 'conferido')
+        if (errAbast) throw errAbast
+        for (const p of semTelemetria) {
+          const id = idPorPlaca.get(p.cavalo_placa) as string
+          const km = Math.max(0, (p.km_chegada ?? p.km_saida) - p.km_saida)
+          const litros = (abast ?? [])
+            .filter((a) => a.periodo_id === p.id)
+            .reduce((s, a) => s + Number(a.litros), 0)
+          kmTotal += km
+          litrosTotal += litros
+          kmPorCavalo.set(id, (kmPorCavalo.get(id) ?? 0) + km)
+          litrosPorCavalo.set(id, (litrosPorCavalo.get(id) ?? 0) + litros)
+        }
+      }
       // REGRA DE INTEGRIDADE: só lançamentos CONFERIDOS somam nos totais
       for (const l of livroData ?? []) {
         if (l.situacao !== 'conferido' || !l.caminhao_id) continue
@@ -194,9 +265,19 @@ export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string
         custoTotal += valor
         custoPorCavalo.set(l.caminhao_id, (custoPorCavalo.get(l.caminhao_id) ?? 0) + valor)
       }
-      // Economia: o que ficou abaixo do custo de referência por km (R$ 3,20/km de referência)
-      const CUSTO_REFERENCIA_KM = 3.2
-      const economiaMes = Math.max(0, kmTotal * CUSTO_REFERENCIA_KM - custoTotal)
+      // Economia: diferença para a LINHA DE BASE de cada caminhão. Sem linha de base
+      // não existe economia comprovada — a tela diz isso em vez de inventar um número.
+      const basePorCavalo = new Map(
+        (bases ?? [])
+          .filter((x) => Number(x.custo_km_referencia) > 0)
+          .map((x) => [x.caminhao_id, Number(x.custo_km_referencia)]),
+      )
+      let economiaMes: number | null = null
+      for (const [id, km] of kmPorCavalo) {
+        const base = basePorCavalo.get(id)
+        if (!base || km <= 0) continue
+        economiaMes = (economiaMes ?? 0) + km * base - (custoPorCavalo.get(id) ?? 0)
+      }
 
       const resumoCalculado: ResumoPeriodo = {
         custoTotal,
@@ -207,6 +288,8 @@ export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string
         economiaMes,
         pendenciasCriticas: 0, // sem fila de exceções construída ainda
       }
+      if (vez !== ultimaBusca.current) return
+      setEmpresaNome(empresa.nome)
       setResumo(resumoCalculado)
 
       // Lista de cavalos
@@ -338,15 +421,15 @@ export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string
         }
       }
     } catch {
-      setErro(true)
+      if (vez === ultimaBusca.current) setErro(true)
     } finally {
-      setCarregando(false)
+      if (vez === ultimaBusca.current) setCarregando(false)
     }
-  }, [mes, caminhaoId, motoristaId])
+  }, [mes, caminhaoId, motoristaId, empresaId])
 
   useEffect(() => {
-    carregar()
-  }, [carregar])
+    if (!papelCarregando) carregar()
+  }, [carregar, papelCarregando])
 
   return {
     carregando,
@@ -368,4 +451,117 @@ export function nomeCurto(nomeCompleto: string | null): string | null {
   const partes = nomeCompleto.trim().split(/\s+/)
   if (partes.length <= 2) return nomeCompleto.trim()
   return `${partes[0]} ${partes[1]}`
+}
+
+/** Mês mais recente com custo conferido ou prestação fechada, e o que espera decisão. */
+export function useInicio() {
+  const { empresaId, carregando: papelCarregando } = usePapel()
+  const [estado, setEstado] = useState<{
+    carregando: boolean
+    erro: boolean
+    ultimoMes: string | null
+    pendencias: PendenciaInicio[]
+  }>({ carregando: true, erro: false, ultimoMes: null, pendencias: [] })
+
+  useEffect(() => {
+    if (papelCarregando) return
+    let ativo = true
+    const carregar = async () => {
+      const empresa = await carregarEmpresaAtiva(empresaId)
+      if (!empresa) throw new Error('sem empresa')
+      const contar = (
+        tabela:
+          | 'abastecimento_diesel'
+          | 'abastecimento_arla'
+          | 'despesa_viagem'
+          | 'adiantamento'
+          | 'viagem_carga'
+          | 'movimentacao_pneu',
+      ) =>
+        supabase
+          .from(tabela)
+          .select('id', { count: 'exact', head: true })
+          .eq('empresa_id', empresa.id)
+          .eq('situacao', 'a_conferir')
+
+      const [contagens, livro, periodo, excecoes, abertos] = await Promise.all([
+        Promise.all([
+          contar('abastecimento_diesel'),
+          contar('abastecimento_arla'),
+          contar('despesa_viagem'),
+          contar('adiantamento'),
+          contar('viagem_carga'),
+          contar('movimentacao_pneu'),
+        ]),
+        supabase
+          .from('livro_custo')
+          .select('data')
+          .eq('empresa_id', empresa.id)
+          .eq('situacao', 'conferido')
+          .lte('data', diaDe(new Date().toISOString()))
+          .order('data', { ascending: false })
+          .limit(1),
+        supabase
+          .from('periodo_viagens')
+          .select('data_hora_final')
+          .eq('empresa_id', empresa.id)
+          .eq('status', 'fechado')
+          .eq('teste', false)
+          .order('data_hora_final', { ascending: false })
+          .limit(1),
+        supabase
+          .from('excecao')
+          .select('titulo, tipo')
+          .eq('empresa_id', empresa.id)
+          .in('status', ['aberta', 'aguardando_o_cliente'])
+          .neq('tipo', 'telemetria_sem_dados'),
+        supabase
+          .from('periodo_viagens')
+          .select('id, prestacao_numero, motorista_nome, data_hora_inicial')
+          .eq('empresa_id', empresa.id)
+          .eq('status', 'aberto'),
+      ])
+      const falha = [...contagens, livro, periodo, excecoes, abertos].find((r) => r.error)
+      if (falha) throw falha.error
+
+      const meses = [livro.data?.[0]?.data, periodo.data?.[0]?.data_hora_final]
+        .filter((d): d is string => Boolean(d))
+        .map((d) => diaDe(d).slice(0, 7))
+        .sort()
+
+      const pendencias: PendenciaInicio[] = []
+      const aConferir = contagens.reduce((s, c) => s + (c.count ?? 0), 0)
+      if (aConferir > 0) {
+        pendencias.push({
+          texto: `${aConferir} lançamento${aConferir > 1 ? 's' : ''} esperando conferência`,
+          link: '/conferencia',
+        })
+      }
+      for (const p of abertos.data ?? []) {
+        const dias = Math.floor((Date.now() - new Date(p.data_hora_inicial).getTime()) / 86400000)
+        if (dias >= 10) {
+          pendencias.push({
+            texto: `Prestação nº ${p.prestacao_numero} (${p.motorista_nome}) aberta há ${dias} dias`,
+            link: `/periodo/${p.id}`,
+          })
+        }
+      }
+      for (const e of excecoes.data ?? []) {
+        pendencias.push({
+          // O motor grava "faltam N dias" no dia em que rodou; a data já basta e não envelhece.
+          texto: e.titulo.replace(/ — faltam -?\d+ dias$/, '').replace(/^crlv/, 'CRLV'),
+          link: e.tipo === 'documento' || e.tipo === 'multa' ? '/documentos-multas' : '/custos',
+        })
+      }
+      if (ativo) setEstado({ carregando: false, erro: false, ultimoMes: meses.at(-1) ?? null, pendencias })
+    }
+    carregar().catch(() => {
+      if (ativo) setEstado((e) => ({ ...e, carregando: false, erro: true }))
+    })
+    return () => {
+      ativo = false
+    }
+  }, [empresaId, papelCarregando])
+
+  return estado
 }

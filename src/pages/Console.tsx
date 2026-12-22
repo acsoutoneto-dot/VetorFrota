@@ -153,8 +153,8 @@ export default function Console() {
               A fila de exceções e os dados de todos os clientes ficam no Console da equipe. Seu
               acesso é ao Painel da sua transportadora.
             </p>
-            <Link to="/painel" className="inline-block">
-              <Acao variante="contorno">Ir para o Painel</Acao>
+            <Link to="/inicio" className="inline-block">
+              <Acao variante="contorno">Ir para o Início</Acao>
             </Link>
           </div>
         </Cartao>

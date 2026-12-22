@@ -130,7 +130,7 @@ export const VEICULOS_DEMO: Veiculo[] = [
     empresa_id: EMPRESA_DEMO.id,
     tipo: 'reboque',
     placa: 'RTA-1E23',
-    identificacao: 'Tanque Inox 35.000L Álcool (Reboque 01)',
+    identificacao: 'Tanque Inox 35.000L Álcool (Semirreboque 1)',
     ativo: true,
   },
   {
@@ -138,7 +138,7 @@ export const VEICULOS_DEMO: Veiculo[] = [
     empresa_id: EMPRESA_DEMO.id,
     tipo: 'reboque',
     placa: 'RTB-9H88',
-    identificacao: 'Tanque Inox 30.000L Álcool (Reboque 02)',
+    identificacao: 'Tanque Inox 30.000L Álcool (Semirreboque 2)',
     ativo: true,
   },
 ]

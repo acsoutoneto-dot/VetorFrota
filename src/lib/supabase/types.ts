@@ -200,6 +200,7 @@ export type Database = {
       }
       adiantamento: {
         Row: {
+          foto_comprovante: string | null
           conferido_em: string | null
           conferido_por: string | null
           criado_em: string
@@ -215,6 +216,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          foto_comprovante?: string | null
           conferido_em?: string | null
           conferido_por?: string | null
           criado_em?: string
@@ -229,6 +231,7 @@ export type Database = {
           valor: number
         }
         Update: {
+          foto_comprovante?: string | null
           conferido_em?: string | null
           conferido_por?: string | null
           criado_em?: string
@@ -1518,6 +1521,7 @@ export type Database = {
       }
       periodo_viagens: {
         Row: {
+          teste: boolean
           atualizado_em: string
           cavalo_placa: string
           checklist_entrada_id: string | null
@@ -1544,6 +1548,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          teste?: boolean
           atualizado_em?: string
           cavalo_placa: string
           checklist_entrada_id?: string | null
@@ -1569,6 +1574,7 @@ export type Database = {
           tanque_cheio_saida?: boolean
         }
         Update: {
+          teste?: boolean
           atualizado_em?: string
           cavalo_placa?: string
           checklist_entrada_id?: string | null
@@ -1931,6 +1937,8 @@ export type Database = {
       }
       viagem_carga: {
         Row: {
+          foto_comprovante: string | null
+          chave_acesso_nfe: string | null
           chegada_base_carregar: string | null
           chegada_destino_descarregar: string | null
           conferido_em: string | null
@@ -1956,6 +1964,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          foto_comprovante?: string | null
+          chave_acesso_nfe?: string | null
           chegada_base_carregar?: string | null
           chegada_destino_descarregar?: string | null
           conferido_em?: string | null
@@ -1980,6 +1990,8 @@ export type Database = {
           valor_unitario?: number | null
         }
         Update: {
+          foto_comprovante?: string | null
+          chave_acesso_nfe?: string | null
           chegada_base_carregar?: string | null
           chegada_destino_descarregar?: string | null
           conferido_em?: string | null
@@ -2025,6 +2037,20 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      acerto_periodo: {
+        Args: { p_periodo: string }
+        Returns: {
+          saldo_anterior: number
+          total_adiantamentos: number
+          credito: number
+          total_diarias: number
+          total_despesas: number
+          total_combustivel_pago_motorista: number
+          total_abater: number
+          resultado: number
+          texto: string
+        }[]
+      }
       avaliar_excecoes: { Args: Record<PropertyKey, never>; Returns: number }
       motor_excecoes_abastecimento: {
         Args: Record<PropertyKey, never>

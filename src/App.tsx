@@ -13,7 +13,6 @@ const FichaCaminhao = lazy(() => import('@/pages/FichaCaminhao'))
 const Motoristas = lazy(() => import('@/pages/Motoristas'))
 const FichaMotorista = lazy(() => import('@/pages/FichaMotorista'))
 const Custos = lazy(() => import('@/pages/Custos'))
-const Painel = lazy(() => import('@/pages/Painel'))
 const Periodos = lazy(() => import('@/pages/Periodos'))
 const PeriodoDetalhe = lazy(() => import('@/pages/PeriodoDetalhe'))
 const Conferencia = lazy(() => import('@/pages/Conferencia'))
@@ -49,44 +48,47 @@ const App = () => (
           }
         >
           <Routes>
-            {/* AuthGate barra a entrada; Layout traz o menu grafite (lateral ou gaveta)
-                também no Início — antes o Início ficava sem menu, travando o usuário. */}
+            {/* Um único AuthGate > Layout para TODO o app autenticado. Antes existiam
+                4 blocos de rotas separados, cada um com seu próprio <Route element={<Layout/>}>
+                — e só o primeiro (Início) estava dentro do AuthGate. Isso causava dois
+                problemas: (1) qualquer pessoa com o link de /caminhoes, /custos, /periodos
+                etc. entrava sem logar, pulando o AuthGate inteiro; (2) ao navegar de uma
+                dessas rotas "de fora" de volta para /inicio, o AuthGate (e o Layout dentro
+                dele) desmontava e remontava do zero, reiniciando a verificação de sessão —
+                na hora exata em que isso acontecia, o hook de dados do Início podia renderizar
+                antes da sessão terminar de confirmar, aparecendo "sem informações" até a
+                próxima atualização. Com um AuthGate só por cima de tudo, a sessão é checada
+                uma vez e todas as páginas ficam protegidas e navegam sem remontar o app inteiro. */}
             <Route path="/" element={<AuthGate />}>
               <Route element={<Layout />}>
                 <Route index element={<Inicio />} />
                 <Route path="inicio" element={<Inicio />} />
+                <Route path="caminhoes" element={<Caminhoes />} />
+                <Route path="caminhoes/:id" element={<FichaCaminhao />} />
+                <Route path="motoristas" element={<Motoristas />} />
+                <Route path="motoristas/:id" element={<FichaMotorista />} />
+                <Route path="custos" element={<Custos />} />
+                <Route path="pneus" element={<Pneus />} />
+                <Route path="viagens" element={<Periodos />} />
+                <Route path="viagens/:id" element={<PeriodoDetalhe />} />
+                <Route path="relatorios" element={<RelatorioPrestacao />} />
+                <Route path="documentos-multas" element={<DocumentosMultas />} />
+                <Route path="configuracoes" element={<Documentos />} />
+
+                {/* Console da equipe VetorFrota */}
+                <Route path="console" element={<Console />} />
+
+                {/* Rotas antigas mantidas por compatibilidade (links já compartilhados) */}
+                {/* O Painel antigo mostrava dados de demonstração gravados no navegador. */}
+                <Route path="painel" element={<Navigate to="/inicio" replace />} />
+                <Route path="periodos" element={<Periodos />} />
+                <Route path="periodo/:id" element={<PeriodoDetalhe />} />
+                <Route path="conferencia" element={<Conferencia />} />
+                <Route path="cadastros" element={<Cadastros />} />
+                <Route path="whatsapp-simulador" element={<WhatsAppSimulador />} />
+                <Route path="relatorio-prestacao" element={<RelatorioPrestacao />} />
+                <Route path="documentos" element={<Documentos />} />
               </Route>
-            </Route>
-
-            <Route element={<Layout />}>
-              <Route path="/caminhoes" element={<Caminhoes />} />
-              <Route path="/caminhoes/:id" element={<FichaCaminhao />} />
-              <Route path="/motoristas" element={<Motoristas />} />
-              <Route path="/motoristas/:id" element={<FichaMotorista />} />
-              <Route path="/custos" element={<Custos />} />
-              <Route path="/pneus" element={<Pneus />} />
-              <Route path="/viagens" element={<Periodos />} />
-              <Route path="/viagens/:id" element={<PeriodoDetalhe />} />
-              <Route path="/relatorios" element={<RelatorioPrestacao />} />
-              <Route path="/documentos-multas" element={<DocumentosMultas />} />
-              <Route path="/configuracoes" element={<Documentos />} />
-            </Route>
-
-            {/* Console da equipe VetorFrota */}
-            <Route element={<Layout />}>
-              <Route path="/console" element={<Console />} />
-            </Route>
-
-            {/* Rotas antigas mantidas por compatibilidade (links já compartilhados) */}
-            <Route element={<Layout />}>
-              <Route path="/painel" element={<Painel />} />
-              <Route path="/periodos" element={<Periodos />} />
-              <Route path="/periodo/:id" element={<PeriodoDetalhe />} />
-              <Route path="/conferencia" element={<Conferencia />} />
-              <Route path="/cadastros" element={<Cadastros />} />
-              <Route path="/whatsapp-simulador" element={<WhatsAppSimulador />} />
-              <Route path="/relatorio-prestacao" element={<RelatorioPrestacao />} />
-              <Route path="/documentos" element={<Documentos />} />
             </Route>
 
             {/* 404 e redirecionamento */}

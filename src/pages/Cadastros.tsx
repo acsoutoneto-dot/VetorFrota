@@ -202,7 +202,7 @@ export default function Cadastros() {
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="cavalo">Cavalo Mecânico</SelectItem>
-                          <SelectItem value="reboque">Tanque / Reboque</SelectItem>
+                          <SelectItem value="reboque">Tanque / Semirreboque</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
@@ -694,7 +694,7 @@ export default function Cadastros() {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="cavalo">Cavalo Mecânico</SelectItem>
-                        <SelectItem value="reboque">Tanque Reboque</SelectItem>
+                        <SelectItem value="reboque">Tanque Semirreboque</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>

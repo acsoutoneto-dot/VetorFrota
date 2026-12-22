@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/select'
 import { toast } from '@/hooks/use-toast'
 import { usePapel } from '@/hooks/use-papel'
+import { POSICOES_PNEU } from '@/lib/pneus'
 
 type Pneu = {
   id: string
@@ -33,25 +34,7 @@ type Pneu = {
 
 type Cavalo = { id: string; placa: string; apelido: string }
 
-const POSICOES = [
-  'Eixo 1 — esquerda',
-  'Eixo 1 — direita',
-  'Eixo 2 — esquerda externa',
-  'Eixo 2 — esquerda interna',
-  'Eixo 2 — direita interna',
-  'Eixo 2 — direita externa',
-  'Eixo 3 — esquerda externa',
-  'Eixo 3 — esquerda interna',
-  'Eixo 3 — direita interna',
-  'Eixo 3 — direita externa',
-  'Eixo 4 — esquerda externa',
-  'Eixo 4 — esquerda interna',
-  'Eixo 4 — direita interna',
-  'Eixo 4 — direita externa',
-  'Reboque — esquerda',
-  'Reboque — direita',
-  'Estepe',
-]
+const POSICOES = POSICOES_PNEU
 
 export default function Pneus() {
   const { empresaId } = usePapel()
