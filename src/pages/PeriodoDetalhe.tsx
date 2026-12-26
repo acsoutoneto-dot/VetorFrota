@@ -42,6 +42,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { toast } from 'sonner'
+import { LeituraIA } from '@/components/periodos/LeituraIA'
 import { FormLancamentoDialog } from '@/components/periodos/FormLancamentoDialog'
 import { ITENS_CHECKLIST } from '@/hooks/use-lancamentos'
 import type { ItemChecklistPreenchido } from '@/types'
@@ -116,7 +117,8 @@ export default function PeriodoDetalhe() {
       recarregar,
     )
 
-  if (carregando) {
+  // Recarga depois de lançar não desmonta a página: isso mantém a aba e as fichas da IA.
+  if (carregando && periodo?.id !== id) {
     return (
       <div className="space-y-4">
         <div className="h-8 w-72 rounded bg-slate-100 animate-pulse" />
@@ -276,6 +278,20 @@ export default function PeriodoDetalhe() {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          {periodoAberto && (
+            <LeituraIA
+              periodo={periodo}
+              nomeUsuario={nome ?? 'Usuário'}
+              jaLancados={{
+                diesel: dieselPeriodo,
+                arla: arlaPeriodo,
+                despesa: despesasPeriodo,
+                adiantamento: adiantamentosPeriodo,
+                viagem: viagensPeriodo,
+              }}
+              aoLancar={recarregar}
+            />
+          )}
           <Button
             asChild
             size="sm"
@@ -640,6 +656,7 @@ export default function PeriodoDetalhe() {
             <div className="flex justify-end">
               <FormLancamentoDialog
                 pastaFoto={pastaFoto}
+                lerFoto
                 tituloBotao="Lançar Viagem (NF-e)"
                 tituloModal="Lançar Viagem / Nota Fiscal"
                 descricao="O valor da carga é só para registro — ele nunca entra no acerto financeiro do motorista."
@@ -810,6 +827,7 @@ export default function PeriodoDetalhe() {
             <div className="flex justify-end">
               <FormLancamentoDialog
                 pastaFoto={pastaFoto}
+                lerFoto
                 tituloBotao="Lançar Diesel"
                 tituloModal="Lançar Abastecimento de Diesel"
                 corBotao="bg-amber-500 hover:bg-amber-600 text-slate-950"
@@ -918,6 +936,7 @@ export default function PeriodoDetalhe() {
             <div className="flex justify-end">
               <FormLancamentoDialog
                 pastaFoto={pastaFoto}
+                lerFoto
                 tituloBotao="Lançar ARLA"
                 tituloModal="Lançar Abastecimento de ARLA 32"
                 corBotao="bg-cyan-600 hover:bg-cyan-700 text-white"
@@ -1014,6 +1033,7 @@ export default function PeriodoDetalhe() {
             <div className="flex justify-end">
               <FormLancamentoDialog
                 pastaFoto={pastaFoto}
+                lerFoto
                 tituloBotao="Lançar Despesa"
                 tituloModal="Lançar Despesa / Manutenção"
                 corBotao="bg-cyan-600 hover:bg-cyan-700 text-white"

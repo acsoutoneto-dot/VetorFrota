@@ -9,7 +9,7 @@ const TAMANHO_MAX = 10 * 1024 * 1024
 const LADO_MAX = 2000
 
 // Foto de celular tem 4–8 MB; reduzida continua legível e sobe rápido no 4G.
-async function reduzirFoto(arquivo: File): Promise<Blob> {
+export async function reduzirFoto(arquivo: File): Promise<Blob> {
   const img = await createImageBitmap(arquivo, { imageOrientation: 'from-image' })
   const escala = Math.min(1, LADO_MAX / Math.max(img.width, img.height))
   const canvas = document.createElement('canvas')

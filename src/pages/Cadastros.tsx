@@ -1,1045 +1,824 @@
-import React, { useState } from 'react'
-import {
-  Building2,
-  Users,
-  Truck,
-  Calendar,
-  Tag,
-  CircleDot,
-  ClipboardList,
-  Plus,
-  Edit2,
-  Check,
-  Fuel,
-  Info,
-} from 'lucide-react'
-import { useApp } from '@/context/AppContext'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { Checkbox } from '@/components/ui/checkbox'
-import { formatarMoeda } from '@/lib/calculos'
+// Cadastros e acessos: caminhões, motoristas, diárias e quem entra no sistema.
+// Tudo lê e grava no banco. Nada é apagado: caminhão e motorista ficam inativos.
+
+import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { supabase } from '@/lib/supabase/client'
+import { usePapel } from '@/hooks/use-papel'
+import { carregarEmpresaAtiva, mensagemErroSupabase } from '@/hooks/use-periodos'
+import { PageTitulo, Cartao, Acao } from '@/components/ui/vetorfrota'
+import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { CORES } from '@/lib/visual'
+import type { Database } from '@/lib/supabase/types'
 
-export default function Cadastros() {
-  const {
-    empresa,
-    atualizarEmpresa,
-    motoristas,
-    adicionarMotorista,
-    atualizarMotorista,
-    veiculos,
-    adicionarVeiculo,
-    atualizarVeiculo,
-    diariasTabela,
-    adicionarDiariaTabela,
-    categoriasDespesa,
-    adicionarCategoriaDespesa,
-    pneus,
-    adicionarPneu,
-    itensChecklistConfig,
-    adicionarItemChecklistConfig,
-    postos,
-  } = useApp()
+type StatusVeiculo = Database['public']['Enums']['status_veiculo']
+interface Veiculo {
+  id: string
+  placa: string
+  tipo: 'cavalo' | 'reboque'
+  status: StatusVeiculo
+  capacidade_tanques_litros: number | null
+  media_referencia_kml: number | null
+}
+interface Motorista {
+  id: string
+  codigo: string
+  apelido: string | null
+  ativo: boolean
+  nome: string
+  telefone: string
+  temContato: boolean
+}
+interface Diaria {
+  id: string
+  nome: string
+  valor: number
+  ativo: boolean
+}
+interface Usuario {
+  id: string
+  nome: string
+  email: string
+  acesso: string
+  perfil: string
+  ativo: boolean
+}
 
-  // Estados dos Modais
-  const [modalMotoristaAberto, setModalMotoristaAberto] = useState(false)
-  const [novoMotNome, setNovoMotNome] = useState('')
-  const [novoMotTel, setNovoMotTel] = useState('')
+// O maior conjunto de tanques de um cavalo fica perto de 1.500 L. Acima disso, é a
+// capacidade da carga que veio parar no campo errado.
+const TANQUE_MAX = 2000
+const ROTULO_PERFIL: Record<string, string> = {
+  gestor: 'Gestor',
+  conferente: 'Conferente',
+  motorista: 'Motorista',
+  equipe_vetorfrota: 'Equipe VetorFrota',
+}
+const SELECT = 'h-11 w-full rounded-md border bg-white px-2 text-sm'
+const numero = (t: string): number | null => {
+  const n = Number(t.replace(',', '.'))
+  return t.trim() && Number.isFinite(n) ? n : null
+}
 
-  const [modalVeiculoAberto, setModalVeiculoAberto] = useState(false)
-  const [novoVeicTipo, setNovoVeicTipo] = useState<'cavalo' | 'reboque'>('cavalo')
-  const [novoVeicPlaca, setNovoVeicPlaca] = useState('')
-  const [novoVeicId, setNovoVeicId] = useState('')
-  const [novoVeicMedia, setNovoVeicMedia] = useState('2.50')
-  const [novoVeicTol, setNovoVeicTol] = useState('5.0')
-  const [novoVeicLimCarga, setNovoVeicLimCarga] = useState('3.5')
-  const [novoVeicLimDescarga, setNovoVeicLimDescarga] = useState('4.0')
-  const [novoVeicSemTelemetria, setNovoVeicSemTelemetria] = useState(false)
+function Campo({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
+  return (
+    <label className="block space-y-1 text-sm font-medium">
+      <span>{rotulo}</span>
+      {children}
+    </label>
+  )
+}
 
-  const [modalDiariaAberto, setModalDiariaAberto] = useState(false)
-  const [novaDiariaNome, setNovaDiariaNome] = useState('')
-  const [novaDiariaValor, setNovaDiariaValor] = useState('')
+function LinhaVeiculo({ v, aoSalvar }: { v: Veiculo; aoSalvar: () => Promise<void> }) {
+  const inicial = v.capacidade_tanques_litros
+  const [tanque, setTanque] = useState(inicial && inicial <= TANQUE_MAX ? String(inicial) : '')
+  const [media, setMedia] = useState(v.media_referencia_kml ? String(v.media_referencia_kml) : '')
+  const [status, setStatus] = useState(v.status)
+  const [salvando, setSalvando] = useState(false)
+  const [mudou, setMudou] = useState(false)
 
-  const [modalPneuAberto, setModalPneuAberto] = useState(false)
-  const [novoPneuFogo, setNovoPneuFogo] = useState('')
-  const [novoPneuPosicao, setNovoPneuPosicao] = useState('')
-  const [novoPneuPlaca, setNovoPneuPlaca] = useState('')
-
-  const [modalItemChk, setModalItemChk] = useState(false)
-  const [novoItemNome, setNovoItemNome] = useState('')
-  const [novoItemTipo, setNovoItemTipo] = useState<'cavalo' | 'reboque'>('cavalo')
-  const [novoItemFotoObrigatoria, setNovoItemFotoObrigatoria] = useState(false)
-
-  const [novaCategoria, setNovaCategoria] = useState('')
+  const salvar = async () => {
+    const t = numero(tanque)
+    const m = numero(media)
+    if (t !== null && (t < 100 || t > TANQUE_MAX)) {
+      toast.error(`O tanque de diesel fica entre 100 e ${TANQUE_MAX} litros. Não é a capacidade da carga.`)
+      return
+    }
+    if (m !== null && (m < 0.8 || m > 6)) {
+      toast.error('A média de referência fica entre 0,8 e 6 km/l.')
+      return
+    }
+    setSalvando(true)
+    const { data, error } = await supabase
+      .from('caminhao')
+      .update({
+        capacidade_tanques_litros: t,
+        media_referencia_kml: m,
+        status,
+        ativo: status !== 'vendido',
+      })
+      .eq('id', v.id)
+      .select('id')
+    setSalvando(false)
+    if (error || !data?.length) {
+      toast.error(mensagemErroSupabase(error, 'Não consegui salvar.'))
+      return
+    }
+    toast.success(`${v.placa} salvo.`)
+    setMudou(false)
+    await aoSalvar()
+  }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">Cadastros da Frota</h1>
-          <p className="text-xs sm:text-sm text-slate-600">
-            Parâmetros operacionais da empresa. Nenhum valor é fixo no código: tudo é editável
-            pelo gestor.
-          </p>
-        </div>
-        <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-300 w-fit">
-          Empresa ID: {empresa.id}
-        </Badge>
-      </div>
+    <tr className="border-b last:border-0" style={{ borderColor: CORES.borda }}>
+      <td className="px-4 py-2 font-semibold tabular-nums">{v.placa}</td>
+      <td className="px-4 py-2">{v.tipo === 'cavalo' ? 'Cavalo' : 'Semirreboque'}</td>
+      {v.tipo === 'cavalo' ? (
+        <>
+          <td className="px-4 py-2">
+            <Input
+              aria-label={`Tanque de diesel de ${v.placa}, em litros`}
+              inputMode="decimal"
+              placeholder="Ex.: 900"
+              className="h-11 w-24"
+              value={tanque}
+              onChange={(e) => {
+                setTanque(e.target.value)
+                setMudou(true)
+              }}
+            />
+          </td>
+          <td className="px-4 py-2">
+            <Input
+              aria-label={`Média de referência de ${v.placa}, em km por litro`}
+              inputMode="decimal"
+              placeholder="Ex.: 2,2"
+              className="h-11 w-24"
+              value={media}
+              onChange={(e) => {
+                setMedia(e.target.value)
+                setMudou(true)
+              }}
+            />
+          </td>
+        </>
+      ) : (
+        <td className="px-4 py-2" colSpan={2} />
+      )}
+      <td className="px-4 py-2">
+        <select
+          aria-label={`Situação de ${v.placa}`}
+          className={SELECT}
+          style={{ borderColor: CORES.borda }}
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value as StatusVeiculo)
+            setMudou(true)
+          }}
+        >
+          <option value="ativo">Rodando</option>
+          <option value="parado">Parado</option>
+          <option value="vendido">Vendido</option>
+        </select>
+      </td>
+      <td className="px-4 py-2 text-right">
+        <Acao variante="contorno" onClick={salvar} disabled={!mudou || salvando}>
+          {salvando ? 'Salvando…' : 'Salvar'}
+        </Acao>
+      </td>
+    </tr>
+  )
+}
 
-      <Tabs defaultValue="veiculos" className="space-y-4">
-        <TabsList className="bg-slate-200/80 p-1 flex flex-wrap h-auto gap-1">
-          <TabsTrigger value="veiculos" className="text-xs font-semibold">
-            <Truck className="w-3.5 h-3.5 mr-1.5" />
-            Veículos ({veiculos.length})
-          </TabsTrigger>
-          <TabsTrigger value="motoristas" className="text-xs font-semibold">
-            <Users className="w-3.5 h-3.5 mr-1.5" />
-            Motoristas ({motoristas.length})
-          </TabsTrigger>
-          <TabsTrigger value="pneus" className="text-xs font-semibold">
-            <CircleDot className="w-3.5 h-3.5 mr-1.5" />
-            Pneus Cadastrados ({pneus.length})
-          </TabsTrigger>
-          <TabsTrigger value="checklist" className="text-xs font-semibold">
-            <ClipboardList className="w-3.5 h-3.5 mr-1.5" />
-            Itens de Checklist ({itensChecklistConfig.length})
-          </TabsTrigger>
-          <TabsTrigger value="diarias" className="text-xs font-semibold">
-            <Calendar className="w-3.5 h-3.5 mr-1.5" />
-            Tabela de Diárias ({diariasTabela.length})
-          </TabsTrigger>
-          <TabsTrigger value="categorias" className="text-xs font-semibold">
-            <Tag className="w-3.5 h-3.5 mr-1.5" />
-            Categorias & Postos
-          </TabsTrigger>
-          <TabsTrigger value="empresa" className="text-xs font-semibold">
-            <Building2 className="w-3.5 h-3.5 mr-1.5" />
-            Empresa
-          </TabsTrigger>
+function LinhaMotorista({
+  m,
+  empresaId,
+  aoSalvar,
+}: {
+  m: Motorista
+  empresaId: string
+  aoSalvar: () => Promise<void>
+}) {
+  const [nome, setNome] = useState(m.nome)
+  const [telefone, setTelefone] = useState(m.telefone)
+  const [ativo, setAtivo] = useState(m.ativo)
+  const [mudou, setMudou] = useState(false)
+  const [salvando, setSalvando] = useState(false)
+
+  const salvar = async () => {
+    if (nome.trim().length < 2) {
+      toast.error('Escreva o nome do motorista.')
+      return
+    }
+    setSalvando(true)
+    const contato = { nome: nome.trim(), telefone: telefone.trim() || null }
+    const r1 = m.temContato
+      ? await supabase.from('motorista_contato').update(contato).eq('motorista_id', m.id)
+      : await supabase
+          .from('motorista_contato')
+          .insert({ ...contato, motorista_id: m.id, empresa_id: empresaId })
+    const r2 = r1.error
+      ? r1
+      : await supabase
+          .from('motorista')
+          .update({ ativo, apelido: nomeCurto(nome) })
+          .eq('id', m.id)
+    setSalvando(false)
+    if (r2.error) {
+      toast.error(mensagemErroSupabase(r2.error, 'Não consegui salvar.'))
+      return
+    }
+    toast.success(`${m.codigo} salvo.`)
+    setMudou(false)
+    await aoSalvar()
+  }
+
+  return (
+    <tr className="border-b last:border-0" style={{ borderColor: CORES.borda }}>
+      <td className="px-4 py-2 font-semibold tabular-nums">{m.codigo}</td>
+      <td className="px-4 py-2">
+        <Input
+          aria-label={`Nome de ${m.codigo}`}
+          className="h-11 min-w-48"
+          value={nome}
+          onChange={(e) => {
+            setNome(e.target.value)
+            setMudou(true)
+          }}
+        />
+      </td>
+      <td className="px-4 py-2">
+        <Input
+          aria-label={`WhatsApp de ${m.codigo}`}
+          inputMode="tel"
+          className="h-11 w-40"
+          value={telefone}
+          onChange={(e) => {
+            setTelefone(e.target.value)
+            setMudou(true)
+          }}
+        />
+      </td>
+      <td className="px-4 py-2">
+        <label className="inline-flex min-h-[44px] items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="h-5 w-5"
+            checked={ativo}
+            onChange={(e) => {
+              setAtivo(e.target.checked)
+              setMudou(true)
+            }}
+          />
+          Ativo
+        </label>
+      </td>
+      <td className="px-4 py-2 text-right">
+        <Acao variante="contorno" onClick={salvar} disabled={!mudou || salvando}>
+          {salvando ? 'Salvando…' : 'Salvar'}
+        </Acao>
+      </td>
+    </tr>
+  )
+}
+
+/** Primeiro e segundo nome, sem parar em "de", "da", "dos". */
+function nomeCurto(nome: string): string {
+  const p = nome.trim().split(/\s+/)
+  const fim = /^(de|da|do|das|dos)$/i.test(p[1] ?? '') ? 3 : 2
+  return p.slice(0, fim).join(' ')
+}
+
+function LinhaDiaria({ d, aoSalvar }: { d: Diaria; aoSalvar: () => Promise<void> }) {
+  const [valor, setValor] = useState(String(d.valor))
+  const [ativo, setAtivo] = useState(d.ativo)
+  const mudou = numero(valor) !== d.valor || ativo !== d.ativo
+  const salvar = async () => {
+    const v = numero(valor)
+    if (v === null || v < 0 || v > 2000) {
+      toast.error('Confira o valor da diária.')
+      return
+    }
+    const { error } = await supabase.from('diaria_tabela').update({ valor: v, ativo }).eq('id', d.id)
+    if (error) {
+      toast.error(mensagemErroSupabase(error, 'Não consegui salvar.'))
+      return
+    }
+    toast.success('Diária salva. As já lançadas não mudam.')
+    await aoSalvar()
+  }
+  return (
+    <tr className="border-b last:border-0" style={{ borderColor: CORES.borda }}>
+      <td className="px-4 py-2 font-medium">{d.nome}</td>
+      <td className="px-4 py-2">
+        <Input
+          aria-label={`Valor da diária ${d.nome}`}
+          inputMode="decimal"
+          className="h-11 w-28"
+          value={valor}
+          onChange={(e) => setValor(e.target.value)}
+        />
+      </td>
+      <td className="px-4 py-2">
+        <label className="inline-flex min-h-[44px] items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="h-5 w-5"
+            checked={ativo}
+            onChange={(e) => setAtivo(e.target.checked)}
+          />
+          Em uso
+        </label>
+      </td>
+      <td className="px-4 py-2 text-right">
+        <Acao variante="contorno" onClick={salvar} disabled={!mudou}>
+          Salvar
+        </Acao>
+      </td>
+    </tr>
+  )
+}
+
+function Tabela({ colunas, children }: { colunas: string[]; children: React.ReactNode }) {
+  return (
+    <Cartao className="overflow-x-auto">
+      <table className="w-full min-w-[640px] text-sm">
+        <thead>
+          <tr
+            className="border-b text-left"
+            style={{ borderColor: CORES.borda, color: CORES.textoSecundario }}
+          >
+            {colunas.map((c) => (
+              <th key={c} scope="col" className="px-4 py-3 font-medium">
+                {c}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+    </Cartao>
+  )
+}
+
+export default function Cadastros() {
+  const papel = usePapel()
+  const [empresaId, setEmpresaId] = useState<string | null>(null)
+  const [carregando, setCarregando] = useState(true)
+  const [erro, setErro] = useState(false)
+  const [veiculos, setVeiculos] = useState<Veiculo[]>([])
+  const [motoristas, setMotoristas] = useState<Motorista[]>([])
+  const [diarias, setDiarias] = useState<Diaria[]>([])
+  const [usuarios, setUsuarios] = useState<Usuario[]>([])
+  const [enviando, setEnviando] = useState(false)
+
+  const [placa, setPlaca] = useState('')
+  const [tipo, setTipo] = useState<'cavalo' | 'reboque'>('cavalo')
+  const [motNome, setMotNome] = useState('')
+  const [motTel, setMotTel] = useState('')
+  const [diaNome, setDiaNome] = useState('')
+  const [diaValor, setDiaValor] = useState('')
+  const [novo, setNovo] = useState({ nome: '', email: '', perfil: 'conferente', senha: '' })
+  const [trocaDe, setTrocaDe] = useState<string | null>(null)
+  const [senhaTroca, setSenhaTroca] = useState('')
+  const [minhaSenha, setMinhaSenha] = useState('')
+
+  const podeAcessos = papel.perfil === 'gestor' || papel.ehEquipe
+
+  const carregar = useCallback(async () => {
+    try {
+      const empresa = await carregarEmpresaAtiva(papel.empresaId)
+      if (!empresa) throw new Error('sem empresa')
+      setEmpresaId(empresa.id)
+      const [cam, mot, con, dia, usu] = await Promise.all([
+        supabase
+          .from('caminhao')
+          .select('id, placa, tipo, status, capacidade_tanques_litros, media_referencia_kml')
+          .eq('empresa_id', empresa.id)
+          .order('placa'),
+        supabase
+          .from('motorista')
+          .select('id, codigo, apelido, ativo')
+          .eq('empresa_id', empresa.id)
+          .order('codigo'),
+        supabase
+          .from('motorista_contato')
+          .select('motorista_id, nome, telefone')
+          .eq('empresa_id', empresa.id),
+        supabase.from('diaria_tabela').select('*').eq('empresa_id', empresa.id).order('valor'),
+        supabase
+          .from('usuario_app')
+          .select('id, nome, email, acesso, perfil, ativo')
+          .eq('empresa_id', empresa.id)
+          .order('nome'),
+      ])
+      const falha = cam.error ?? mot.error ?? con.error ?? dia.error ?? usu.error
+      if (falha) throw falha
+      setVeiculos(
+        ((cam.data ?? []) as Veiculo[])
+          .map((v) => ({
+            ...v,
+            capacidade_tanques_litros:
+              v.capacidade_tanques_litros === null ? null : Number(v.capacidade_tanques_litros),
+            media_referencia_kml:
+              v.media_referencia_kml === null ? null : Number(v.media_referencia_kml),
+          }))
+          .sort((a, b) => a.tipo.localeCompare(b.tipo) || a.placa.localeCompare(b.placa)),
+      )
+      const contatos = new Map((con.data ?? []).map((c) => [c.motorista_id, c]))
+      setMotoristas(
+        (mot.data ?? []).map((m) => ({
+          ...m,
+          nome: contatos.get(m.id)?.nome ?? m.apelido ?? '',
+          telefone: contatos.get(m.id)?.telefone ?? '',
+          temContato: contatos.has(m.id),
+        })),
+      )
+      setDiarias((dia.data ?? []).map((d) => ({ ...d, valor: Number(d.valor) })))
+      setUsuarios((usu.data ?? []) as Usuario[])
+      setErro(false)
+    } catch {
+      setErro(true)
+    } finally {
+      setCarregando(false)
+    }
+  }, [papel.empresaId])
+
+  useEffect(() => {
+    if (!papel.carregando) carregar()
+  }, [papel.carregando, carregar])
+
+  const enviar = async (acao: () => Promise<string | null>) => {
+    setEnviando(true)
+    const falha = await acao()
+    setEnviando(false)
+    if (falha) toast.error(falha)
+  }
+
+  const criarVeiculo = () =>
+    enviar(async () => {
+      const p = placa.toUpperCase().replace(/[^A-Z0-9]/g, '')
+      if (!/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(p)) return 'Placa inválida. Exemplo: ABC1D23.'
+      const { error } = await supabase.from('caminhao').insert({
+        empresa_id: empresaId!,
+        placa: p,
+        apelido: p,
+        tipo,
+        montadora: 'Não informado',
+        modelo: 'Não informado',
+        ano: 1970,
+      })
+      if (error) return error.code === '23505' ? 'Essa placa já está cadastrada.' : 'Não consegui salvar.'
+      toast.success(`${p} cadastrado.`)
+      setPlaca('')
+      await carregar()
+      return null
+    })
+
+  const criarMotorista = () =>
+    enviar(async () => {
+      if (motNome.trim().length < 2) return 'Escreva o nome do motorista.'
+      const maior = Math.max(0, ...motoristas.map((m) => Number(m.codigo.replace(/\D/g, '')) || 0))
+      const codigo = `M${String(maior + 1).padStart(2, '0')}`
+      const id = crypto.randomUUID()
+      const { error } = await supabase
+        .from('motorista')
+        .insert({ id, empresa_id: empresaId!, codigo, apelido: nomeCurto(motNome) })
+      if (error) return 'Não consegui cadastrar o motorista. Tente de novo.'
+      const { error: e2 } = await supabase.from('motorista_contato').insert({
+        motorista_id: id,
+        empresa_id: empresaId!,
+        nome: motNome.trim(),
+        telefone: motTel.trim() || null,
+      })
+      setMotNome('')
+      setMotTel('')
+      await carregar()
+      if (e2) return `${codigo} foi cadastrado, mas o telefone não. Salve de novo na linha dele.`
+      toast.success(`${codigo} cadastrado.`)
+      return null
+    })
+
+  const criarDiaria = () =>
+    enviar(async () => {
+      const v = numero(diaValor)
+      if (diaNome.trim().length < 2 || v === null || v < 0) return 'Preencha o nome e o valor.'
+      const { error } = await supabase
+        .from('diaria_tabela')
+        .insert({ empresa_id: empresaId!, nome: diaNome.trim(), valor: v })
+      if (error) return 'Não consegui salvar.'
+      toast.success('Diária cadastrada.')
+      setDiaNome('')
+      setDiaValor('')
+      await carregar()
+      return null
+    })
+
+  const acesso = async (corpo: Record<string, unknown>): Promise<string | null> => {
+    const { data, error } = await supabase.functions.invoke('gerir-usuario', { body: corpo })
+    if (error || !data) return 'O servidor não respondeu. Tente de novo.'
+    return data.ok ? null : String(data.erro ?? 'Não consegui concluir.')
+  }
+
+  const criarAcesso = () =>
+    enviar(async () => {
+      const falha = await acesso({ acao: 'criar', ...novo, empresa_id: empresaId })
+      if (falha) return falha
+      toast.success(`Acesso de ${novo.nome} criado. Passe o e-mail e a senha para a pessoa.`)
+      setNovo({ nome: '', email: '', perfil: 'conferente', senha: '' })
+      await carregar()
+      return null
+    })
+
+  if (carregando) {
+    return (
+      <div className="space-y-3">
+        <Skeleton className="h-10 w-64 bg-black/5" />
+        <Skeleton className="h-64 rounded-xl bg-black/5" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-6 pb-16">
+      <PageTitulo
+        titulo="Cadastros e acessos"
+        subtitulo="Caminhões, motoristas, diárias e quem entra no sistema"
+      />
+      {erro && (
+        <div
+          role="alert"
+          className="rounded-xl border p-4 text-sm"
+          style={{ borderColor: CORES.alerta, background: CORES.alertaFundo }}
+        >
+          Não foi possível carregar os cadastros. Recarregue a página.
+        </div>
+      )}
+
+      <Tabs defaultValue="caminhoes" className="space-y-4">
+        <TabsList className="h-auto flex-wrap justify-start">
+          {[
+            ['caminhoes', 'Caminhões'],
+            ['motoristas', 'Motoristas'],
+            ['diarias', 'Diárias'],
+            ['acessos', 'Acessos'],
+          ].map(([v, r]) => (
+            <TabsTrigger key={v} value={v} className="min-h-[44px]">
+              {r}
+            </TabsTrigger>
+          ))}
         </TabsList>
 
-        {/* 1. VEÍCULOS */}
-        <TabsContent value="veiculos" className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="text-xs text-slate-500">
-              Cavalos mecânicos com média de referência e limites de carga/descarga para alerta em
-              tempo real.
-            </div>
-            <Dialog open={modalVeiculoAberto} onOpenChange={setModalVeiculoAberto}>
-              <DialogTrigger asChild>
-                <Button
-                  size="sm"
-                  className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs"
+        <TabsContent value="caminhoes" className="space-y-4">
+          <p className="text-sm" style={{ color: CORES.textoSecundario }}>
+            Com o tamanho do tanque, o sistema avisa quando um cupom tem mais litros do que cabe. Com
+            a média de referência, avisa quando o caminhão gasta acima do normal.
+          </p>
+          <Cartao className="p-4">
+            <form
+              className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+              onSubmit={(e) => {
+                e.preventDefault()
+                criarVeiculo()
+              }}
+            >
+              <Campo rotulo="Placa nova">
+                <Input className="h-11" value={placa} onChange={(e) => setPlaca(e.target.value)} />
+              </Campo>
+              <Campo rotulo="Tipo">
+                <select
+                  className={SELECT}
+                  style={{ borderColor: CORES.borda }}
+                  value={tipo}
+                  onChange={(e) => setTipo(e.target.value as 'cavalo' | 'reboque')}
                 >
-                  <Plus className="w-3.5 h-3.5 mr-1" />
-                  Novo Veículo
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="max-w-md">
-                <DialogHeader>
-                  <DialogTitle>Cadastrar Veículo</DialogTitle>
-                  <DialogDescription className="text-xs">
-                    Adicione um cavalo mecânico ou tanque reboque.
-                  </DialogDescription>
-                </DialogHeader>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    adicionarVeiculo({
-                      tipo: novoVeicTipo,
-                      placa: novoVeicPlaca.toUpperCase().trim(),
-                      identificacao: novoVeicId,
-                      media_referencia_kml:
-                        novoVeicTipo === 'cavalo' ? Number(novoVeicMedia) : undefined,
-                      tolerancia_percentual:
-                        novoVeicTipo === 'cavalo' ? Number(novoVeicTol) : undefined,
-                      limite_tempo_carga_horas:
-                        novoVeicTipo === 'cavalo' ? Number(novoVeicLimCarga) : undefined,
-                      limite_tempo_descarga_horas:
-                        novoVeicTipo === 'cavalo' ? Number(novoVeicLimDescarga) : undefined,
-                      sem_telemetria: novoVeicTipo === 'cavalo' ? novoVeicSemTelemetria : undefined,
-                      ativo: true,
-                    })
-                    toast.success('Veículo cadastrado com sucesso!')
-                    setModalVeiculoAberto(false)
-                    setNovoVeicPlaca('')
-                    setNovoVeicId('')
-                  }}
-                  className="space-y-3"
-                >
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <Label htmlFor="veic-tipo" className="text-xs">
-                        Tipo
-                      </Label>
-                      <Select
-                        value={novoVeicTipo}
-                        onValueChange={(v: 'cavalo' | 'reboque') => setNovoVeicTipo(v)}
-                      >
-                        <SelectTrigger id="veic-tipo" className="h-9 text-xs">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="cavalo">Cavalo Mecânico</SelectItem>
-                          <SelectItem value="reboque">Tanque / Semirreboque</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-1">
-                      <Label htmlFor="veic-placa" className="text-xs">
-                        Placa
-                      </Label>
-                      <Input
-                        id="veic-placa"
-                        placeholder="PEA-7A89"
-                        value={novoVeicPlaca}
-                        onChange={(e) => setNovoVeicPlaca(e.target.value)}
-                        required
-                        className="h-9 text-xs uppercase font-mono"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label htmlFor="veic-ident" className="text-xs">
-                      Identificação / Frota
-                    </Label>
-                    <Input
-                      id="veic-ident"
-                      placeholder="Ex: Volvo FH 540 (Frota 105)"
-                      value={novoVeicId}
-                      onChange={(e) => setNovoVeicId(e.target.value)}
-                      required
-                      className="h-9 text-xs"
-                    />
-                  </div>
-
-                  {novoVeicTipo === 'cavalo' && (
-                    <div className="p-3 bg-slate-50 border rounded-lg space-y-3">
-                      <div className="text-[11px] font-bold text-slate-700 uppercase">
-                        Parâmetros de Telemetria Virtual
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="space-y-1">
-                          <Label htmlFor="veic-media" className="text-[11px]">
-                            Média Ref. (km/L)
-                          </Label>
-                          <Input
-                            id="veic-media"
-                            type="number"
-                            step="0.01"
-                            value={novoVeicMedia}
-                            onChange={(e) => setNovoVeicMedia(e.target.value)}
-                            className="h-8 text-xs font-mono"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <Label htmlFor="veic-tol" className="text-[11px]">
-                            Tolerância (%)
-                          </Label>
-                          <Input
-                            id="veic-tol"
-                            type="number"
-                            step="0.1"
-                            value={novoVeicTol}
-                            onChange={(e) => setNovoVeicTol(e.target.value)}
-                            className="h-8 text-xs font-mono"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <Label htmlFor="veic-carga" className="text-[11px]">
-                            Limite Carga (horas)
-                          </Label>
-                          <Input
-                            id="veic-carga"
-                            type="number"
-                            step="0.5"
-                            value={novoVeicLimCarga}
-                            onChange={(e) => setNovoVeicLimCarga(e.target.value)}
-                            className="h-8 text-xs font-mono"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <Label htmlFor="veic-descarga" className="text-[11px]">
-                            Limite Descarga (horas)
-                          </Label>
-                          <Input
-                            id="veic-descarga"
-                            type="number"
-                            step="0.5"
-                            value={novoVeicLimDescarga}
-                            onChange={(e) => setNovoVeicLimDescarga(e.target.value)}
-                            className="h-8 text-xs font-mono"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {novoVeicTipo === 'cavalo' && (
-                    <div className="flex items-start gap-2">
-                      <Checkbox
-                        id="veic-sem-telemetria"
-                        checked={novoVeicSemTelemetria}
-                        onCheckedChange={(c) => setNovoVeicSemTelemetria(c === true)}
-                        className="mt-0.5"
-                      />
-                      <div className="space-y-0.5">
-                        <Label
-                          htmlFor="veic-sem-telemetria"
-                          className="text-xs font-medium leading-none"
-                        >
-                          Sem telemetria
-                        </Label>
-                        <p className="text-[11px] text-slate-500">
-                          Marque quando o veículo não tiver rastreador: ele deixa de disparar o
-                          alerta de falta de dados do motor de exceções.
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  <DialogFooter>
-                    <Button
-                      type="submit"
-                      className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs"
-                    >
-                      Salvar Veículo
-                    </Button>
-                  </DialogFooter>
-                </form>
-              </DialogContent>
-            </Dialog>
-          </div>
-
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <option value="cavalo">Cavalo</option>
+                  <option value="reboque">Semirreboque</option>
+                </select>
+              </Campo>
+              <Acao tipo="submit" disabled={enviando}>
+                Cadastrar
+              </Acao>
+            </form>
+          </Cartao>
+          <Tabela colunas={['Placa', 'Tipo', 'Tanque de diesel (L)', 'Média de ref. (km/l)', 'Situação', '']}>
             {veiculos.map((v) => (
-              <Card key={v.id} className="border-slate-200">
-                <CardHeader className="pb-2">
-                  <div className="flex items-center justify-between">
-                    <Badge
-                      variant={v.tipo === 'cavalo' ? 'default' : 'secondary'}
-                      className="text-[11px]"
-                    >
-                      {v.tipo === 'cavalo' ? 'Cavalo Mecânico' : 'Tanque / Reboque'}
-                    </Badge>
-                    <span className="font-mono text-sm font-extrabold text-slate-900 bg-slate-100 px-2 py-0.5 rounded">
-                      {v.placa}
-                    </span>
-                  </div>
-                  <CardTitle className="text-sm font-bold text-slate-800 pt-1">
-                    {v.identificacao}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="text-xs space-y-1.5 text-slate-600">
-                  {v.tipo === 'cavalo' ? (
-                    <>
-                      <div className="flex justify-between py-0.5 border-b border-slate-100">
-                        <span>Média de referência:</span>
-                        <span className="font-bold text-slate-900">
-                          {v.media_referencia_kml?.toFixed(2)} km/L
-                        </span>
-                      </div>
-                      <div className="flex justify-between py-0.5 border-b border-slate-100">
-                        <span>Tolerância de consumo:</span>
-                        <span className="font-bold text-slate-900">
-                          ±{v.tolerancia_percentual}%
-                        </span>
-                      </div>
-                      <div className="flex justify-between py-0.5 border-b border-slate-100">
-                        <span>Limite de carga:</span>
-                        <span className="font-bold text-emerald-700">
-                          {v.limite_tempo_carga_horas} horas
-                        </span>
-                      </div>
-                      <div className="flex justify-between py-0.5">
-                        <span>Limite de descarga:</span>
-                        <span className="font-bold text-emerald-700">
-                          {v.limite_tempo_descarga_horas} horas
-                        </span>
-                      </div>
-                      <div className="flex justify-between py-0.5 border-b border-slate-100">
-                        <span>Telemetria:</span>
-                        <span
-                          className={
-                            v.sem_telemetria
-                              ? 'font-bold text-amber-700'
-                              : 'font-bold text-emerald-700'
-                          }
-                        >
-                          {v.sem_telemetria ? 'Sem telemetria' : 'Com telemetria'}
-                        </span>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="py-2 text-slate-500 italic">
-                      Equipamento acoplado ao conjunto conforme período.
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
+              <LinhaVeiculo key={v.id} v={v} aoSalvar={carregar} />
             ))}
-          </div>
+          </Tabela>
         </TabsContent>
 
-        {/* 2. MOTORISTAS */}
         <TabsContent value="motoristas" className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="text-xs text-slate-500">
-              Motoristas cadastrados que interagem via WhatsApp (identificação por telefone).
-            </div>
-            <Dialog open={modalMotoristaAberto} onOpenChange={setModalMotoristaAberto}>
-              <DialogTrigger asChild>
-                <Button
-                  size="sm"
-                  className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs"
-                >
-                  <Plus className="w-3.5 h-3.5 mr-1" />
-                  Novo Motorista
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="max-w-md">
-                <DialogHeader>
-                  <DialogTitle>Cadastrar Motorista</DialogTitle>
-                  <DialogDescription className="text-xs">
-                    Informe o nome e número do WhatsApp com DDD.
-                  </DialogDescription>
-                </DialogHeader>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    adicionarMotorista({
-                      nome: novoMotNome,
-                      telefone: novoMotTel,
-                      ativo: true,
-                    })
-                    toast.success('Motorista cadastrado!')
-                    setModalMotoristaAberto(false)
-                    setNovoMotNome('')
-                    setNovoMotTel('')
-                  }}
-                  className="space-y-3"
-                >
-                  <div className="space-y-1">
-                    <Label htmlFor="mot-nome" className="text-xs">
-                      Nome Completo
-                    </Label>
-                    <Input
-                      id="mot-nome"
-                      value={novoMotNome}
-                      onChange={(e) => setNovoMotNome(e.target.value)}
-                      placeholder="Ex: Carlos Eduardo de Oliveira"
-                      required
-                      className="h-9 text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="mot-tel" className="text-xs">
-                      WhatsApp (com DDD)
-                    </Label>
-                    <Input
-                      id="mot-tel"
-                      value={novoMotTel}
-                      onChange={(e) => setNovoMotTel(e.target.value)}
-                      placeholder="(81) 98877-6655"
-                      required
-                      className="h-9 text-xs"
-                    />
-                  </div>
-                  <DialogFooter>
-                    <Button
-                      type="submit"
-                      className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs"
-                    >
-                      Salvar Motorista
-                    </Button>
-                  </DialogFooter>
-                </form>
-              </DialogContent>
-            </Dialog>
-          </div>
-
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <Cartao className="p-4">
+            <form
+              className="grid gap-3 sm:grid-cols-[2fr_1fr_auto] sm:items-end"
+              onSubmit={(e) => {
+                e.preventDefault()
+                criarMotorista()
+              }}
+            >
+              <Campo rotulo="Nome completo do motorista novo">
+                <Input className="h-11" value={motNome} onChange={(e) => setMotNome(e.target.value)} />
+              </Campo>
+              <Campo rotulo="WhatsApp (com DDD)">
+                <Input
+                  className="h-11"
+                  inputMode="tel"
+                  value={motTel}
+                  onChange={(e) => setMotTel(e.target.value)}
+                />
+              </Campo>
+              <Acao tipo="submit" disabled={enviando}>
+                Cadastrar
+              </Acao>
+            </form>
+          </Cartao>
+          <Tabela colunas={['Código', 'Nome', 'WhatsApp', 'Situação', '']}>
             {motoristas.map((m) => (
-              <Card key={m.id} className="border-slate-200">
-                <CardHeader className="pb-2">
-                  <div className="flex items-center justify-between">
-                    <CardTitle className="text-sm font-bold text-slate-900">{m.nome}</CardTitle>
-                    <Badge
-                      variant={m.ativo ? 'outline' : 'secondary'}
-                      className="text-[10px] text-emerald-700 border-emerald-300"
-                    >
-                      {m.ativo ? 'Ativo' : 'Inativo'}
-                    </Badge>
-                  </div>
-                  <CardDescription className="text-xs font-mono text-slate-600">
-                    WhatsApp: {m.telefone}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="text-xs text-slate-500">
-                  ID: <span className="font-mono text-slate-700">{m.id}</span>
-                </CardContent>
-              </Card>
+              <LinhaMotorista key={m.id} m={m} empresaId={empresaId!} aoSalvar={carregar} />
             ))}
-          </div>
+          </Tabela>
         </TabsContent>
 
-        {/* 3. PNEUS CADASTRADOS */}
-        <TabsContent value="pneus" className="space-y-4">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="text-xs text-slate-500">
-              <span className="font-semibold text-slate-800">Regra de ouro:</span> Cadastro
-              pré-existente por caminhão. Se o motorista informar no WhatsApp um pneu não
-              cadastrado, o sistema cria pendência para o gestor.
-            </div>
-            <Dialog open={modalPneuAberto} onOpenChange={setModalPneuAberto}>
-              <DialogTrigger asChild>
-                <Button
-                  size="sm"
-                  className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs"
-                >
-                  <Plus className="w-3.5 h-3.5 mr-1" />
-                  Cadastrar Pneu
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="max-w-md">
-                <DialogHeader>
-                  <DialogTitle>Cadastrar Número de Fogo do Pneu</DialogTitle>
-                  <DialogDescription className="text-xs">
-                    Identificador único gravado a fogo no flanco do pneu.
-                  </DialogDescription>
-                </DialogHeader>
+        <TabsContent value="diarias" className="space-y-4">
+          <Cartao className="p-4">
+            <form
+              className="grid gap-3 sm:grid-cols-[2fr_1fr_auto] sm:items-end"
+              onSubmit={(e) => {
+                e.preventDefault()
+                criarDiaria()
+              }}
+            >
+              <Campo rotulo="Nome da diária nova">
+                <Input className="h-11" value={diaNome} onChange={(e) => setDiaNome(e.target.value)} />
+              </Campo>
+              <Campo rotulo="Valor (R$)">
+                <Input
+                  className="h-11"
+                  inputMode="decimal"
+                  value={diaValor}
+                  onChange={(e) => setDiaValor(e.target.value)}
+                />
+              </Campo>
+              <Acao tipo="submit" disabled={enviando}>
+                Cadastrar
+              </Acao>
+            </form>
+          </Cartao>
+          <Tabela colunas={['Diária', 'Valor (R$)', 'Situação', '']}>
+            {diarias.map((d) => (
+              <LinhaDiaria key={d.id} d={d} aoSalvar={carregar} />
+            ))}
+          </Tabela>
+        </TabsContent>
+
+        <TabsContent value="acessos" className="space-y-4">
+          {podeAcessos && (
+            <>
+              <Cartao className="p-4">
+                <h2 className="mb-3 text-base font-bold">Criar acesso</h2>
                 <form
+                  className="grid gap-3 sm:grid-cols-2"
+                  autoComplete="off"
                   onSubmit={(e) => {
                     e.preventDefault()
-                    adicionarPneu({
-                      numero_fogo: novoPneuFogo.toUpperCase().trim(),
-                      veiculo_placa: novoPneuPlaca.toUpperCase().trim() || 'ESTOQUE',
-                      posicao_atual: novoPneuPosicao || 'Galpão Olinda',
-                      status: 'em_uso',
-                    })
-                    toast.success('Pneu adicionado ao cadastro da frota!')
-                    setModalPneuAberto(false)
-                    setNovoPneuFogo('')
+                    criarAcesso()
                   }}
-                  className="space-y-3"
                 >
-                  <div className="space-y-1">
-                    <Label htmlFor="pneu-fogo" className="text-xs">
-                      Número de Fogo
-                    </Label>
+                  <Campo rotulo="Nome">
                     <Input
-                      id="pneu-fogo"
-                      placeholder="Ex: FOG-00512"
-                      value={novoPneuFogo}
-                      onChange={(e) => setNovoPneuFogo(e.target.value)}
-                      required
-                      className="h-9 text-xs font-mono uppercase"
+                      className="h-11"
+                      value={novo.nome}
+                      onChange={(e) => setNovo({ ...novo, nome: e.target.value })}
                     />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="pneu-placa" className="text-xs">
-                      Placa do Veículo Atual
-                    </Label>
+                  </Campo>
+                  <Campo rotulo="E-mail">
                     <Input
-                      id="pneu-placa"
-                      placeholder="Ex: PEA-7A89 ou ESTOQUE"
-                      value={novoPneuPlaca}
-                      onChange={(e) => setNovoPneuPlaca(e.target.value)}
-                      className="h-9 text-xs uppercase"
+                      className="h-11"
+                      type="email"
+                      autoComplete="off"
+                      value={novo.email}
+                      onChange={(e) => setNovo({ ...novo, email: e.target.value })}
                     />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="pneu-pos" className="text-xs">
-                      Posição no Veículo
-                    </Label>
-                    <Input
-                      id="pneu-pos"
-                      placeholder="Ex: Tração 1E Externo ou Estepe"
-                      value={novoPneuPosicao}
-                      onChange={(e) => setNovoPneuPosicao(e.target.value)}
-                      className="h-9 text-xs"
-                    />
-                  </div>
-                  <DialogFooter>
-                    <Button
-                      type="submit"
-                      className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs"
+                  </Campo>
+                  <Campo rotulo="Tipo de acesso">
+                    <select
+                      className={SELECT}
+                      style={{ borderColor: CORES.borda }}
+                      value={novo.perfil}
+                      onChange={(e) => setNovo({ ...novo, perfil: e.target.value })}
                     >
-                      Gravar Pneu
-                    </Button>
-                  </DialogFooter>
+                      <option value="conferente">Conferente (lança e confere)</option>
+                      <option value="gestor">Gestor (também reabre período e cria acessos)</option>
+                    </select>
+                  </Campo>
+                  <Campo rotulo="Senha inicial (8 ou mais caracteres)">
+                    <Input
+                      className="h-11"
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      value={novo.senha}
+                      onChange={(e) => setNovo({ ...novo, senha: e.target.value })}
+                    />
+                  </Campo>
+                  <Acao tipo="submit" disabled={enviando} className="sm:col-span-2">
+                    {enviando ? 'Criando…' : 'Criar acesso'}
+                  </Acao>
                 </form>
-              </DialogContent>
-            </Dialog>
-          </div>
+              </Cartao>
 
-          <div className="bg-white border rounded-xl overflow-hidden shadow-sm">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50 text-slate-600 border-b">
-                <tr>
-                  <th className="py-2.5 px-3 font-semibold">Número de Fogo</th>
-                  <th className="py-2.5 px-3 font-semibold">Veículo / Local</th>
-                  <th className="py-2.5 px-3 font-semibold">Posição Atual</th>
-                  <th className="py-2.5 px-3 font-semibold">Última Movimentação</th>
-                  <th className="py-2.5 px-3 font-semibold">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {pneus.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50/50">
-                    <td className="py-2.5 px-3 font-mono font-bold text-slate-900">
-                      {p.numero_fogo}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono font-semibold text-slate-700">
-                      {p.veiculo_placa || 'Sem veículo'}
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-600">{p.posicao_atual || '—'}</td>
-                    <td className="py-2.5 px-3 text-slate-500">{p.data_ultima_movimentacao}</td>
-                    <td className="py-2.5 px-3">
-                      <Badge
-                        variant="outline"
-                        className={
-                          p.status === 'em_uso'
-                            ? 'text-emerald-700 border-emerald-300'
-                            : p.status === 'recapagem'
-                              ? 'text-amber-700 border-amber-300'
-                              : 'text-slate-600 border-slate-300'
-                        }
-                      >
-                        {p.status === 'em_uso'
-                          ? 'Em Uso'
-                          : p.status === 'recapagem'
-                            ? 'Recapagem'
-                            : p.status}
-                      </Badge>
+              <Tabela colunas={['Nome', 'E-mail', 'Tipo', 'Situação', '']}>
+                {usuarios.map((u) => (
+                  <tr key={u.id} className="border-b last:border-0" style={{ borderColor: CORES.borda }}>
+                    <td className="px-4 py-2 font-medium">{u.nome}</td>
+                    <td className="px-4 py-2">{u.email}</td>
+                    <td className="px-4 py-2">{ROTULO_PERFIL[u.perfil] ?? u.perfil}</td>
+                    <td className="px-4 py-2">{u.ativo ? 'Ativo' : 'Desativado'}</td>
+                    <td className="px-4 py-2 text-right">
+                      {u.perfil === 'conferente' && (
+                        <div className="flex flex-wrap justify-end gap-2">
+                          {trocaDe === u.id ? (
+                            <form
+                              className="flex gap-2"
+                              onSubmit={(e) => {
+                                e.preventDefault()
+                                enviar(async () => {
+                                  const f = await acesso({
+                                    acao: 'nova_senha',
+                                    usuario_id: u.id,
+                                    senha: senhaTroca,
+                                  })
+                                  if (f) return f
+                                  toast.success(`Senha de ${u.nome} trocada.`)
+                                  setTrocaDe(null)
+                                  setSenhaTroca('')
+                                  return null
+                                })
+                              }}
+                            >
+                              <Input
+                                aria-label={`Senha nova de ${u.nome}`}
+                                type="password"
+                                autoComplete="new-password"
+                                minLength={8}
+                                className="h-11 w-40"
+                                value={senhaTroca}
+                                onChange={(e) => setSenhaTroca(e.target.value)}
+                              />
+                              <Acao tipo="submit" disabled={enviando}>
+                                Salvar
+                              </Acao>
+                            </form>
+                          ) : (
+                            <Acao
+                              variante="contorno"
+                              onClick={() => {
+                                setSenhaTroca('')
+                                setTrocaDe(u.id)
+                              }}
+                            >
+                              Trocar senha
+                            </Acao>
+                          )}
+                          <Acao
+                            variante="fantasma"
+                            disabled={enviando}
+                            onClick={() =>
+                              enviar(async () => {
+                                const f = await acesso({
+                                  acao: u.ativo ? 'desativar' : 'ativar',
+                                  usuario_id: u.id,
+                                })
+                                if (f) return f
+                                toast.success(u.ativo ? 'Acesso desativado.' : 'Acesso reativado.')
+                                await carregar()
+                                return null
+                              })
+                            }
+                          >
+                            {u.ativo ? 'Desativar' : 'Reativar'}
+                          </Acao>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </TabsContent>
+              </Tabela>
+            </>
+          )}
 
-        {/* 4. ITENS DE CHECKLIST */}
-        <TabsContent value="checklist" className="space-y-4">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="text-xs text-slate-500">
-              Itens inspecionados obrigatoriamente na saída e na entrada do período para rastrear
-              responsabilidade.
-            </div>
-            <Dialog open={modalItemChk} onOpenChange={setModalItemChk}>
-              <DialogTrigger asChild>
-                <Button
-                  size="sm"
-                  className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs"
-                >
-                  <Plus className="w-3.5 h-3.5 mr-1" />
-                  Novo Item de Checklist
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="max-w-md">
-                <DialogHeader>
-                  <DialogTitle>Item de Checklist</DialogTitle>
-                  <DialogDescription className="text-xs">
-                    Configure um item para o cavalo ou reboque tanque.
-                  </DialogDescription>
-                </DialogHeader>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    adicionarItemChecklistConfig({
-                      nome: novoItemNome,
-                      tipo_veiculo: novoItemTipo,
-                      foto_obrigatoria: novoItemFotoObrigatoria,
-                    })
-                    toast.success('Item de checklist configurado!')
-                    setModalItemChk(false)
-                    setNovoItemNome('')
-                  }}
-                  className="space-y-3"
-                >
-                  <div className="space-y-1">
-                    <Label htmlFor="item-chk-tipo" className="text-xs">
-                      Tipo de Equipamento
-                    </Label>
-                    <Select
-                      value={novoItemTipo}
-                      onValueChange={(v: 'cavalo' | 'reboque') => setNovoItemTipo(v)}
-                    >
-                      <SelectTrigger id="item-chk-tipo" className="h-9 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="cavalo">Cavalo Mecânico</SelectItem>
-                        <SelectItem value="reboque">Tanque Semirreboque</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="item-chk-nome" className="text-xs">
-                      Descrição do Item
-                    </Label>
-                    <Input
-                      id="item-chk-nome"
-                      placeholder="Ex: Mangote de descarga de etanol"
-                      value={novoItemNome}
-                      onChange={(e) => setNovoItemNome(e.target.value)}
-                      required
-                      className="h-9 text-xs"
-                    />
-                  </div>
-                  <div className="flex items-center gap-2 pt-2">
-                    <input
-                      id="chk-foto-obrig"
-                      type="checkbox"
-                      checked={novoItemFotoObrigatoria}
-                      onChange={(e) => setNovoItemFotoObrigatoria(e.target.checked)}
-                      className="rounded border-slate-300 text-amber-500 focus:ring-amber-400"
-                    />
-                    <Label htmlFor="chk-foto-obrig" className="text-xs cursor-pointer">
-                      Exigir foto obrigatória pelo WhatsApp
-                    </Label>
-                  </div>
-                  <DialogFooter>
-                    <Button
-                      type="submit"
-                      className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs"
-                    >
-                      Gravar Item
-                    </Button>
-                  </DialogFooter>
-                </form>
-              </DialogContent>
-            </Dialog>
-          </div>
-
-          <div className="grid sm:grid-cols-2 gap-4">
-            <Card className="border-slate-200">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <Truck className="w-4 h-4 text-amber-600" />
-                  Itens do Cavalo Mecânico
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {itensChecklistConfig
-                  .filter((i) => i.tipo_veiculo === 'cavalo')
-                  .map((item) => (
-                    <div
-                      key={item.id}
-                      className="p-2.5 rounded-lg border bg-slate-50/50 flex items-center justify-between text-xs"
-                    >
-                      <span className="font-medium text-slate-800">{item.nome}</span>
-                      {item.foto_obrigatoria ? (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] text-amber-800 border-amber-300 bg-amber-50"
-                        >
-                          Foto Obrigatória
-                        </Badge>
-                      ) : (
-                        <span className="text-[11px] text-slate-400">Opcional</span>
-                      )}
-                    </div>
-                  ))}
-              </CardContent>
-            </Card>
-
-            <Card className="border-slate-200">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <Truck className="w-4 h-4 text-cyan-600" />
-                  Itens dos Reboques / Tanques
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {itensChecklistConfig
-                  .filter((i) => i.tipo_veiculo === 'reboque')
-                  .map((item) => (
-                    <div
-                      key={item.id}
-                      className="p-2.5 rounded-lg border bg-slate-50/50 flex items-center justify-between text-xs"
-                    >
-                      <span className="font-medium text-slate-800">{item.nome}</span>
-                      {item.foto_obrigatoria ? (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] text-amber-800 border-amber-300 bg-amber-50"
-                        >
-                          Foto Obrigatória
-                        </Badge>
-                      ) : (
-                        <span className="text-[11px] text-slate-400">Opcional</span>
-                      )}
-                    </div>
-                  ))}
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-
-        {/* 5. TABELA DE DIÁRIAS */}
-        <TabsContent value="diarias" className="space-y-4">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="text-xs text-slate-500">
-              Valores diários gravados no período: R$ 70, R$ 80, R$ 170 e R$ 180.
-            </div>
-            <Dialog open={modalDiariaAberto} onOpenChange={setModalDiariaAberto}>
-              <DialogTrigger asChild>
-                <Button
-                  size="sm"
-                  className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs"
-                >
-                  <Plus className="w-3.5 h-3.5 mr-1" />
-                  Nova Diária
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="max-w-md">
-                <DialogHeader>
-                  <DialogTitle>Nova Diária</DialogTitle>
-                </DialogHeader>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    adicionarDiariaTabela({
-                      nome: novaDiariaNome,
-                      valor: Number(novaDiariaValor),
-                    })
-                    toast.success('Diária cadastrada!')
-                    setModalDiariaAberto(false)
-                    setNovaDiariaNome('')
-                    setNovaDiariaValor('')
-                  }}
-                  className="space-y-3"
-                >
-                  <div className="space-y-1">
-                    <Label htmlFor="diaria-nome" className="text-xs">
-                      Região / Nome
-                    </Label>
-                    <Input
-                      id="diaria-nome"
-                      value={novaDiariaNome}
-                      onChange={(e) => setNovaDiariaNome(e.target.value)}
-                      placeholder="Ex: Nordeste Especial"
-                      required
-                      className="h-9 text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="diaria-valor" className="text-xs">
-                      Valor (R$)
-                    </Label>
-                    <Input
-                      id="diaria-valor"
-                      type="number"
-                      step="0.01"
-                      value={novaDiariaValor}
-                      onChange={(e) => setNovaDiariaValor(e.target.value)}
-                      placeholder="80.00"
-                      required
-                      className="h-9 text-xs"
-                    />
-                  </div>
-                  <DialogFooter>
-                    <Button
-                      type="submit"
-                      className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs"
-                    >
-                      Salvar Diária
-                    </Button>
-                  </DialogFooter>
-                </form>
-              </DialogContent>
-            </Dialog>
-          </div>
-
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {diariasTabela.map((d) => (
-              <Card key={d.id} className="border-slate-200">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    {d.nome}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-2xl font-black font-mono text-slate-900">
-                    {formatarMoeda(d.valor)}
-                  </div>
-                  <div className="text-[11px] text-slate-400 mt-1">Por dia fora da base</div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </TabsContent>
-
-        {/* 6. CATEGORIAS & POSTOS */}
-        <TabsContent value="categorias" className="space-y-4">
-          <div className="grid md:grid-cols-2 gap-6">
-            <Card className="border-slate-200">
-              <CardHeader>
-                <CardTitle className="text-sm font-bold text-slate-900">
-                  Categorias de Despesas
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Tipos de gastos operacionais no acerto.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex gap-2">
-                  <Input
-                    placeholder="Nova categoria..."
-                    value={novaCategoria}
-                    onChange={(e) => setNovaCategoria(e.target.value)}
-                    className="h-8 text-xs"
-                  />
-                  <Button
-                    size="sm"
-                    className="h-8 text-xs bg-slate-900 text-white"
-                    onClick={() => {
-                      if (novaCategoria.trim()) {
-                        adicionarCategoriaDespesa(novaCategoria.trim())
-                        setNovaCategoria('')
-                        toast.success('Categoria adicionada!')
-                      }
-                    }}
-                  >
-                    Adicionar
-                  </Button>
-                </div>
-                <div className="space-y-1.5 pt-2">
-                  {categoriasDespesa.map((c) => (
-                    <div
-                      key={c.id}
-                      className="p-2 rounded bg-slate-50 border text-xs text-slate-700 flex justify-between"
-                    >
-                      <span>{c.nome}</span>
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-slate-200">
-              <CardHeader>
-                <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <Fuel className="w-4 h-4 text-amber-500" />
-                  Postos de Combustível Cadastrados
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Cresce automaticamente conforme lançamentos de diesel e ARLA.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {postos.map((p) => (
-                  <div
-                    key={p.id}
-                    className="p-2.5 rounded-lg border bg-slate-50 flex items-center justify-between text-xs"
-                  >
-                    <div>
-                      <div className="font-semibold text-slate-800">{p.nome}</div>
-                      <div className="text-[11px] text-slate-500">{p.cidade_uf || 'Rodovia'}</div>
-                    </div>
-                    {p.conveniado ? (
-                      <Badge className="bg-emerald-100 text-emerald-800 border-emerald-300 text-[10px]">
-                        Conveniado
-                      </Badge>
-                    ) : (
-                      <Badge variant="outline" className="text-[10px]">
-                        Padrão
-                      </Badge>
-                    )}
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-
-        {/* 7. EMPRESA */}
-        <TabsContent value="empresa" className="space-y-4">
-          <Card className="max-w-2xl border-slate-200">
-            <CardHeader>
-              <CardTitle className="text-base font-bold text-slate-900">
-                Dados da Empresa
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Configurações da matriz e parâmetros de alerta de inatividade do motorista.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-1">
-                <Label htmlFor="emp-razao" className="text-xs">
-                  Razão Social
-                </Label>
+          <Cartao className="p-4">
+            <h2 className="mb-3 text-base font-bold">Trocar a minha senha</h2>
+            <form
+              className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"
+              onSubmit={(e) => {
+                e.preventDefault()
+                enviar(async () => {
+                  if (minhaSenha.length < 8) return 'A senha precisa ter pelo menos 8 caracteres.'
+                  const { error } = await supabase.auth.updateUser({ password: minhaSenha })
+                  if (error) return 'Não consegui trocar. Saia, entre de novo e repita.'
+                  toast.success('Senha trocada.')
+                  setMinhaSenha('')
+                  return null
+                })
+              }}
+            >
+              <Campo rotulo="Senha nova (8 ou mais caracteres)">
                 <Input
-                  id="emp-razao"
-                  value={empresa.nome}
-                  onChange={(e) => atualizarEmpresa({ nome: e.target.value })}
-                  className="h-9 text-xs"
+                  className="h-11"
+                  type="password"
+                  autoComplete="new-password"
+                  value={minhaSenha}
+                  onChange={(e) => setMinhaSenha(e.target.value)}
                 />
-              </div>
-
-              <div className="space-y-1">
-                <Label htmlFor="emp-cidade" className="text-xs">
-                  Cidade / UF
-                </Label>
-                <Input
-                  id="emp-cidade"
-                  value={empresa.cidade_uf}
-                  onChange={(e) => atualizarEmpresa({ cidade_uf: e.target.value })}
-                  className="h-9 text-xs"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <Label htmlFor="emp-dias" className="text-xs">
-                  Alerta: Motorista sem lançamento há mais de N dias
-                </Label>
-                <Input
-                  id="emp-dias"
-                  type="number"
-                  min="1"
-                  max="30"
-                  value={empresa.dias_sem_lancamento_alerta}
-                  onChange={(e) =>
-                    atualizarEmpresa({ dias_sem_lancamento_alerta: Number(e.target.value) })
-                  }
-                  className="h-9 text-xs font-mono max-w-[120px]"
-                />
-              </div>
-
-              <Button
-                className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs"
-                onClick={() => toast.success('Configurações da empresa salvas!')}
-              >
-                Salvar Alterações
-              </Button>
-            </CardContent>
-          </Card>
+              </Campo>
+              <Acao tipo="submit" variante="contorno" disabled={enviando}>
+                Trocar senha
+              </Acao>
+            </form>
+          </Cartao>
         </TabsContent>
       </Tabs>
     </div>

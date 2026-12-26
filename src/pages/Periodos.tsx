@@ -279,19 +279,24 @@ export default function Periodos() {
 
                 <div className="space-y-1">
                   <Label htmlFor="per-saldo-ant" className="text-xs">
-                    Sobra com o motorista (R$)
+                    Dinheiro que já estava com o motorista (R$)
                   </Label>
                   <Input
                     id="per-saldo-ant"
                     type="number"
                     step="0.01"
-                    placeholder="0,00 (não é o KM)"
+                    placeholder="0,00"
                     value={saldoAnterior}
                     onChange={(e) => setSaldoAnterior(e.target.value)}
                     className="h-9 text-xs font-mono"
                   />
                 </div>
               </div>
+
+              <p className="text-xs text-slate-600">
+                O KM de chegada é pedido só no fim, no botão Fechar Período. Se o motorista não
+                tinha dinheiro da viagem anterior, deixe o segundo campo vazio.
+              </p>
 
               <div className="flex items-center gap-2 pt-1">
                 <input
