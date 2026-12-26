@@ -8,6 +8,7 @@ import { usePapel } from '@/hooks/use-papel'
 import { carregarEmpresaAtiva } from '@/hooks/use-periodos'
 import { BotaoComprovante } from '@/components/periodos/BotaoComprovante'
 import { AnexarComprovante } from '@/components/periodos/AnexarComprovante'
+import { EnviarPacote } from '@/components/periodos/EnviarPacote'
 import { Cartao, PageTitulo } from '@/components/ui/vetorfrota'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -105,6 +106,7 @@ export default function Comprovantes() {
   const { empresaId, carregando: papelCarregando } = usePapel()
   const [mes, setMes] = useState(hojeLocal().slice(0, 7))
   const [busca, setBusca] = useState('')
+  const [versao, setVersao] = useState(0)
   const [soSemFoto, setSoSemFoto] = useState(false)
   const [linhas, setLinhas] = useState<Linha[]>([])
   const [estado, setEstado] = useState<'carregando' | 'pronto' | 'erro'>('carregando')
@@ -186,7 +188,7 @@ export default function Comprovantes() {
     return () => {
       ativo = false
     }
-  }, [mes, empresaId, papelCarregando])
+  }, [mes, empresaId, papelCarregando, versao])
 
   const filtradas = useMemo(() => {
     const termos = semAcento(busca).split(/\s+/).filter(Boolean)
@@ -213,12 +215,12 @@ export default function Comprovantes() {
             : 'Notas e recibos do mês'
         }
       />
-      <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 sm:items-end">
         <label className="text-sm">
           <span className="block mb-1">Mês</span>
           <Input type="month" value={mes} onChange={(e) => setMes(e.target.value)} className="h-11" />
         </label>
-        <label className="text-sm flex-1">
+        <label className="text-sm flex-1 sm:min-w-[220px]">
           <span className="block mb-1">Buscar</span>
           <span className="relative block">
             <Search className="absolute left-3 top-3.5 w-4 h-4 text-slate-400" aria-hidden />
@@ -238,6 +240,7 @@ export default function Comprovantes() {
           />
           Só sem foto
         </label>
+        <EnviarPacote aoTerminar={() => setVersao((n) => n + 1)} />
         <Button
           className="min-h-[44px] bg-[#5B6B3A] hover:bg-[#4d5c30] text-white"
           disabled={estado !== 'pronto' || filtradas.length === 0}
