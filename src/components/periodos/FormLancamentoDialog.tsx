@@ -19,6 +19,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog'
 import { toast } from 'sonner'
+import { lerComprovante } from '@/lib/leitura-ia'
 import { descartarComprovante, enviarComprovante } from '@/lib/comprovantes'
 
 export interface CampoLancamento {
@@ -42,6 +43,8 @@ interface FormLancamentoDialogProps {
   corBotao?: string
   /** Obrigatório quando há campo 'foto': define a pasta do arquivo. */
   pastaFoto?: { empresaId: string; periodoId: string }
+  /** Mostra "Preencher pela foto": a IA lê o arquivo e a pessoa confere antes de salvar. */
+  lerFoto?: boolean
 }
 
 export function FormLancamentoDialog({
@@ -53,6 +56,7 @@ export function FormLancamentoDialog({
   mensagemSucesso,
   corBotao = 'bg-slate-900 hover:bg-slate-800 text-white',
   pastaFoto,
+  lerFoto,
 }: FormLancamentoDialogProps) {
   const valoresPadrao = () =>
     Object.fromEntries(campos.map((c) => [c.id, c.valorInicial ?? (c.tipo === 'checkbox' ? 'false' : '')]))
@@ -63,6 +67,47 @@ export function FormLancamentoDialog({
   const [arquivos, setArquivos] = useState<Record<string, File | undefined>>({})
 
   const atualizar = (id: string, valor: string) => setValores((v) => ({ ...v, [id]: valor }))
+
+  const [lendo, setLendo] = useState(false)
+  const preencherPelaFoto = async (arquivo: File) => {
+    if (!pastaFoto) return
+    setLendo(true)
+    const res = await lerComprovante(arquivo, pastaFoto.empresaId)
+    setLendo(false)
+    if (res.ok === false) {
+      toast.error(res.erro)
+      return
+    }
+    if (res.documentos.length !== 1) {
+      toast.warning(
+        res.documentos.length === 0
+          ? 'Não encontrei um comprovante nesse arquivo.'
+          : `Esse arquivo tem ${res.documentos.length} comprovantes. Use o botão "Ler comprovantes com IA", no alto da página.`,
+      )
+      return
+    }
+    const doc = res.documentos[0]
+    const lidos: Record<string, unknown> = {
+      ...doc,
+      valor: doc.valor_total,
+      valor_total_produto: doc.valor_total,
+    }
+    const novos: Record<string, string> = {}
+    for (const campo of campos) {
+      const v = lidos[campo.id]
+      if (v === null || v === undefined || v === '') continue
+      novos[campo.id] = String(v)
+    }
+    // Data não lida fica vazia: "hoje" passaria por data do cupom.
+    if (!doc.data) novos.data = ''
+    setValores((v) => ({ ...v, ...novos }))
+    if (doc.duvidas.length > 0) {
+      toast.warning('Preenchi, mas confira com atenção.', {
+        description: doc.duvidas.join(' '),
+        duration: 12000,
+      })
+    } else toast.success('Preenchi pela foto. Confira antes de salvar.')
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -127,6 +172,7 @@ export function FormLancamentoDialog({
                   />
                 </div>
               ) : campo.tipo === 'foto' ? (
+                <>
                 <input
                   id={campo.id}
                   type="file"
@@ -136,6 +182,18 @@ export function FormLancamentoDialog({
                   }
                   className="block w-full text-xs file:mr-3 file:h-10 file:rounded-md file:border file:border-slate-300 file:bg-white file:px-3 file:text-xs file:font-semibold"
                 />
+                {lerFoto && arquivos[campo.id] && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="mt-2 min-h-[44px] w-full text-xs font-semibold"
+                    disabled={lendo || salvando}
+                    onClick={() => preencherPelaFoto(arquivos[campo.id]!)}
+                  >
+                    {lendo ? 'Lendo a foto…' : 'Preencher pela foto'}
+                  </Button>
+                )}
+                </>
               ) : campo.tipo === 'select' ? (
                 <select
                   id={campo.id}
@@ -177,7 +235,7 @@ export function FormLancamentoDialog({
           ))}
 
           <DialogFooter className="pt-2">
-            <Button type="submit" disabled={salvando} className={`w-full text-xs h-9 ${corBotao}`}>
+            <Button type="submit" disabled={salvando || lendo} className={`w-full text-xs h-9 ${corBotao}`}>
               {salvando ? 'Salvando…' : 'Salvar Lançamento'}
             </Button>
           </DialogFooter>

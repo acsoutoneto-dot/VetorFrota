@@ -304,7 +304,8 @@ export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string
           montadora: c.montadora,
           modelo: c.modelo,
           ano: c.ano,
-          capacidadeTanquesLitros: c.capacidade_tanques_litros
+          // Acima de 2.000 L é a capacidade da carga, que a importação pôs no campo do tanque.
+          capacidadeTanquesLitros: c.capacidade_tanques_litros && Number(c.capacidade_tanques_litros) <= 2000
             ? Number(c.capacidade_tanques_litros)
             : null,
           observacao: c.identificacao,

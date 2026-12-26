@@ -98,6 +98,7 @@ export function usePeriodos() {
         .from('periodo_viagens')
         .select('*')
         .eq('empresa_id', empresa.id)
+        .eq('teste', false)
         .order('criado_em', { ascending: false })
       if (errPer) throw errPer
       setPeriodos((periodosData ?? []).map(periodoParaApp))
