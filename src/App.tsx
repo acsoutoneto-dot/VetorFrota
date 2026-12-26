@@ -15,6 +15,7 @@ const FichaMotorista = lazy(() => import('@/pages/FichaMotorista'))
 const Custos = lazy(() => import('@/pages/Custos'))
 const Periodos = lazy(() => import('@/pages/Periodos'))
 const PeriodoDetalhe = lazy(() => import('@/pages/PeriodoDetalhe'))
+const Comprovantes = lazy(() => import('@/pages/Comprovantes'))
 const Conferencia = lazy(() => import('@/pages/Conferencia'))
 const Cadastros = lazy(() => import('@/pages/Cadastros'))
 const WhatsAppSimulador = lazy(() => import('@/pages/WhatsAppSimulador'))
@@ -84,6 +85,7 @@ const App = () => (
                 <Route path="periodos" element={<Periodos />} />
                 <Route path="periodo/:id" element={<PeriodoDetalhe />} />
                 <Route path="conferencia" element={<Conferencia />} />
+                <Route path="comprovantes" element={<Comprovantes />} />
                 <Route path="cadastros" element={<Cadastros />} />
                 <Route path="whatsapp-simulador" element={<WhatsAppSimulador />} />
                 <Route path="relatorio-prestacao" element={<RelatorioPrestacao />} />

@@ -49,7 +49,7 @@ export default function Periodos() {
   const [reboque02Placa, setReboque02Placa] = useState('')
   const [kmSaida, setKmSaida] = useState('')
   const [tanqueCheioSaida, setTanqueCheioSaida] = useState(true)
-  const [saldoAnterior, setSaldoAnterior] = useState('0')
+  const [saldoAnterior, setSaldoAnterior] = useState('')
   const [dataInicial, setDataInicial] = useState(hojeLocal())
 
   // Modal de reabertura (gestor)
@@ -90,6 +90,13 @@ export default function Periodos() {
       return
     }
 
+    // Já aconteceu de o KM ir parar aqui e o acerto cobrar R$ 88 mil do motorista.
+    if (Math.abs(Number(saldoAnterior) || 0) > 5000) {
+      toast.error(
+        'O valor que sobrou com o motorista passa de R$ 5.000. Confira se não é o KM. Se não sobrou nada, deixe vazio.',
+      )
+      return
+    }
     setSalvandoAbertura(true)
     const res = await abrirPeriodo({
       motorista_id: mot.id,
@@ -272,13 +279,13 @@ export default function Periodos() {
 
                 <div className="space-y-1">
                   <Label htmlFor="per-saldo-ant" className="text-xs">
-                    Saldo do Período Anterior (R$)
+                    Sobra com o motorista (R$)
                   </Label>
                   <Input
                     id="per-saldo-ant"
                     type="number"
                     step="0.01"
-                    placeholder="0.00"
+                    placeholder="0,00 (não é o KM)"
                     value={saldoAnterior}
                     onChange={(e) => setSaldoAnterior(e.target.value)}
                     className="h-9 text-xs font-mono"

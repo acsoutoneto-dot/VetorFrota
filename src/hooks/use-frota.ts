@@ -46,6 +46,7 @@ export interface LivroCustoLinha {
   caminhaoId: string | null
   motoristaId: string | null
   caminhaoApelido: string
+  motoristaNome: string | null
   motoristaCodigo: string | null
   categoria: string
   origem: string
@@ -335,6 +336,7 @@ export function useFrota(mes?: string, caminhaoId?: string, motoristaId?: string
         motoristaId: l.motorista_id,
         caminhaoApelido: l.caminhao_id ? (mapaCavalo.get(l.caminhao_id)?.apelido ?? '—') : '—',
         motoristaCodigo: l.motorista_id ? (codigosMotorista.get(l.motorista_id) ?? null) : null,
+        motoristaNome: l.motorista_id ? nomeCurto(nomesMotorista.get(l.motorista_id) ?? null) : null,
         categoria: l.categoria,
         origem: l.origem,
         fonte: l.fonte,

@@ -64,7 +64,7 @@ export default function Custos() {
       [
         l.data,
         l.caminhaoApelido ?? '',
-        l.motoristaCodigo ?? '',
+        l.motoristaNome ?? l.motoristaCodigo ?? '',
         ROTULO_CATEGORIA[l.categoria] ?? l.categoria,
         l.descricao ?? '',
         l.valor.toFixed(2).replace('.', ','),
@@ -124,7 +124,7 @@ export default function Custos() {
             <SelectItem value="todos">Todos</SelectItem>
             {motoristas.map((m) => (
               <SelectItem key={m.id} value={m.id}>
-                {m.codigo}
+                {m.nome ?? m.codigo}
               </SelectItem>
             ))}
           </Filtro>
@@ -239,7 +239,7 @@ export default function Custos() {
                     className="px-4 py-3 tabular-nums whitespace-nowrap"
                     style={{ color: CORES.texto }}
                   >
-                    {l.motoristaCodigo ?? '—'}
+                    {l.motoristaNome ?? l.motoristaCodigo ?? '—'}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap" style={{ color: CORES.texto }}>
                     {ROTULO_CATEGORIA[l.categoria] ?? l.categoria}
